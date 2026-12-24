@@ -1,0 +1,3511 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Симулятор сражения: Карты, Препятствия, Танки & Админ API</title>
+    <style>
+        :root {
+            --bg-dark: #0f172a;
+            --panel-bg: #1e293b;
+            --border-color: #334155;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --accent-blue: #3b82f6;
+            --accent-red: #ef4444;
+            --accent-green: #10b981;
+            --accent-amber: #f59e0b;
+            --accent-purple: #8b5cf6;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* Верхняя панель управления */
+        header {
+            background-color: var(--panel-bg);
+            border-bottom: 1px solid var(--border-color);
+            padding: 8px 14px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            z-index: 10;
+        }
+
+        .title-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        h1 {
+            font-size: 1rem;
+            font-weight: 700;
+            letter-spacing: 0.3px;
+        }
+
+        .stats-bar {
+            display: flex;
+            gap: 12px;
+            font-size: 0.84rem;
+            font-weight: 600;
+            background: rgba(15, 23, 42, 0.65);
+            padding: 5px 10px;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+        }
+
+        .stat-blue { color: #60a5fa; }
+        .stat-red { color: #f87171; }
+
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+        }
+
+        button {
+            background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+            color: var(--text-main);
+            border: 1px solid #475569;
+            padding: 5px 9px;
+            border-radius: 6px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        button:hover {
+            background: linear-gradient(180deg, #475569 0%, #334155 100%);
+            transform: translateY(-1px);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        button.primary {
+            background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%);
+            border-color: #3b82f6;
+        }
+
+        button.primary:hover {
+            background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
+        }
+
+        button.danger {
+            background: linear-gradient(180deg, #dc2626 0%, #b91c1c 100%);
+            border-color: #ef4444;
+        }
+
+        button.success {
+            background: linear-gradient(180deg, #059669 0%, #047857 100%);
+            border-color: #10b981;
+        }
+
+        button.purple {
+            background: linear-gradient(180deg, #7c3aed 0%, #6d28d9 100%);
+            border-color: #8b5cf6;
+        }
+
+        button.active-toggle {
+            border-color: #fbbf24;
+            box-shadow: 0 0 8px rgba(251, 191, 36, 0.45);
+        }
+
+        /* Основная рабочая область */
+        .workspace {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* Контейнер холста */
+        .arena-container {
+            flex: 1;
+            position: relative;
+            background-color: #0b1120;
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Всплывающее уведомление */
+        #toast {
+            position: absolute;
+            bottom: 16px;
+            left: 16px;
+            background: rgba(15, 23, 42, 0.94);
+            border: 1px solid var(--accent-blue);
+            color: var(--text-main);
+            padding: 9px 14px;
+            border-radius: 8px;
+            font-size: 0.83rem;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.45);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.25s ease;
+            z-index: 20;
+        }
+
+        #toast.show {
+            opacity: 1;
+        }
+
+        /* Боковая панель API / Админ / Карта */
+        .api-panel {
+            width: 460px;
+            max-width: 100%;
+            background-color: var(--panel-bg);
+            border-left: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            z-index: 15;
+        }
+
+        .api-panel.collapsed {
+            display: none;
+        }
+
+        .panel-tabs {
+            display: flex;
+            border-bottom: 1px solid var(--border-color);
+            background: #162032;
+        }
+
+        .tab-btn {
+            flex: 1;
+            border: none;
+            border-radius: 0;
+            background: transparent;
+            box-shadow: none;
+            padding: 9px 6px;
+            justify-content: center;
+            color: var(--text-muted);
+            border-bottom: 2px solid transparent;
+            font-size: 0.79rem;
+        }
+
+        .tab-btn.active {
+            color: var(--text-main);
+            border-bottom-color: var(--accent-blue);
+            background: rgba(59, 130, 246, 0.12);
+        }
+
+        .tab-content {
+            display: none;
+            flex: 1;
+            flex-direction: column;
+            padding: 12px;
+            overflow-y: auto;
+            gap: 10px;
+        }
+
+        .tab-content.active {
+            display: flex;
+        }
+
+        .code-controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        select, input[type="number"], input[type="range"] {
+            background: #0f172a;
+            color: var(--text-main);
+            border: 1px solid var(--border-color);
+            padding: 5px 8px;
+            border-radius: 6px;
+            font-size: 0.8rem;
+        }
+
+        textarea#apiEditor, textarea#adminConsoleInput {
+            flex: 1;
+            width: 100%;
+            min-height: 210px;
+            background-color: #090d16;
+            color: #e2e8f0;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 10px;
+            font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+            font-size: 0.8rem;
+            line-height: 1.45;
+            resize: none;
+            tab-size: 2;
+        }
+
+        textarea#adminConsoleInput {
+            min-height: 135px;
+            flex: none;
+        }
+
+        textarea:focus {
+            outline: none;
+            border-color: var(--accent-blue);
+        }
+
+        .error-box {
+            background: rgba(239, 68, 68, 0.15);
+            border: 1px solid var(--accent-red);
+            color: #fca5a5;
+            padding: 8px;
+            border-radius: 6px;
+            font-size: 0.79rem;
+            font-family: monospace;
+            display: none;
+            white-space: pre-wrap;
+        }
+
+        /* Карточки в админ-вкладке */
+        .admin-card {
+            background: rgba(15, 23, 42, 0.65);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .admin-card h4 {
+            font-size: 0.85rem;
+            color: #e2e8f0;
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 4px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .grid-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+        }
+
+        .grid-3 {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 6px;
+        }
+
+        .field-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 0.8rem;
+            color: #cbd5e1;
+        }
+
+        /* Документация API */
+        .docs-content {
+            font-size: 0.82rem;
+            line-height: 1.48;
+            color: #cbd5e1;
+        }
+
+        .docs-content h3 {
+            color: #fff;
+            margin: 10px 0 5px;
+            font-size: 0.91rem;
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 3px;
+        }
+
+        .docs-content h3:first-child {
+            margin-top: 0;
+        }
+
+        .docs-content code {
+            background: #0f172a;
+            padding: 1px 4px;
+            border-radius: 4px;
+            color: #38bdf8;
+            font-family: monospace;
+            font-size: 0.77rem;
+        }
+
+        .docs-content ul {
+            padding-left: 16px;
+            margin-bottom: 6px;
+        }
+
+        .docs-content li {
+            margin-bottom: 3px;
+        }
+
+        /* Инспектор юнита или препятствия при клике */
+        .unit-inspector {
+            position: absolute;
+            top: 14px;
+            left: 14px;
+            background: rgba(15, 23, 42, 0.93);
+            border: 1px solid var(--border-color);
+            padding: 9px 13px;
+            border-radius: 8px;
+            font-size: 0.8rem;
+            pointer-events: none;
+            display: none;
+            z-index: 12;
+            line-height: 1.45;
+        }
+
+        .build-banner {
+            position: absolute;
+            top: 14px;
+            right: 14px;
+            background: rgba(124, 58, 237, 0.9);
+            border: 1px solid #a78bfa;
+            color: #fff;
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 0.79rem;
+            font-weight: 600;
+            display: none;
+            z-index: 12;
+            pointer-events: none;
+        }
+
+        @media (max-width: 980px) {
+            .workspace {
+                flex-direction: column;
+            }
+            .api-panel {
+                width: 100%;
+                height: 50%;
+                border-left: none;
+                border-top: 1px solid var(--border-color);
+            }
+            header {
+                padding: 7px 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="title-group">
+        <h1>⚔️ Пехота, Медики & Танки: Карты и Админ API</h1>
+        <div class="stats-bar">
+            <span class="stat-blue">Синие: <span id="blueCount">0</span> (⚕️<span id="blueMedicCount">0</span>)</span>
+            <span>|</span>
+            <span class="stat-red">Красные: <span id="redCount">0</span> (⚕️<span id="redMedicCount">0</span>)</span>
+            <span>|</span>
+            <span style="color: #fbbf24;">🛡 Танки: <span id="tankCount">0</span> (<span id="tankFreeCount">0</span> пуст.)</span>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button id="btnPause" class="primary">⏸ Пауза</button>
+        <button id="btnReset">🔄 Новый бой</button>
+        <button id="btnToggleFov" class="active-toggle" title="Показать/скрыть конусы обзора">👁 Обзор</button>
+        <button id="btnAddBlue" style="border-color: #3b82f6;">+ Пех. (С)</button>
+        <button id="btnAddBlueMedic" style="border-color: #10b981;">+ Мед. (С)</button>
+        <button id="btnAddRed" style="border-color: #ef4444;">+ Пех. (К)</button>
+        <button id="btnAddRedMedic" style="border-color: #10b981;">+ Мед. (К)</button>
+        <button id="btnAddTank" style="border-color: #f59e0b;" title="Добавить пустой нейтральный танк (в него может сесть юнит любой команды)">🛡 + Танк</button>
+        <button id="btnFitView" title="Показать поле целиком (колесо — масштаб, перетаскивание — сдвиг)">⛶ Всё поле</button>
+        <button id="btnPython" title="Подключиться к Python-программе на этом компьютере">🐍 Python: выкл</button>
+        <button id="btnToggleApi">🛠 Панель API / Админ</button>
+    </div>
+</header>
+
+<div class="workspace">
+    <div class="arena-container" id="arenaContainer">
+        <canvas id="gameCanvas"></canvas>
+        <div id="unitInspector" class="unit-inspector"></div>
+        <div id="buildBanner" class="build-banner">🧱 Режим строительства: зажмите ЛКМ и тяните для создания стены (ПКМ — удалить)</div>
+        <div id="toast">Уведомление</div>
+    </div>
+
+    <aside class="api-panel" id="apiPanel">
+        <div class="panel-tabs">
+            <button class="tab-btn active" data-tab="editorTab">Скрипты Юнитов</button>
+            <button class="tab-btn" data-tab="adminTab">👑 Админ & Карта</button>
+            <button class="tab-btn" data-tab="docsTab">Справка API</button>
+        </div>
+
+        <!-- Вкладка редактора юнитов -->
+        <div class="tab-content active" id="editorTab">
+            <div class="code-controls">
+                <div>
+                    <label for="teamTarget" style="font-size: 0.79rem; color: var(--text-muted);">Применить к:</label>
+                    <select id="teamTarget">
+                        <option value="blue">Синей команде (Blue)</option>
+                        <option value="red">Красной команде (Red)</option>
+                        <option value="all">Всем бойцам</option>
+                    </select>
+                </div>
+                <select id="presetSelect" title="Готовые шаблоны API-скриптов">
+                    <option value="random">Шаблон: Чистый рандом (по умолчанию)</option>
+                    <option value="visionPatrol">Шаблон: Тактика с обзором</option>
+                    <option value="quickSnap">Шаблон: Быстрая доводка ±30°</option>
+                    <option value="medicVision">Шаблон: Медик-поисковик</option>
+                    <option value="tankCrew">Шаблон: Танковые экипажи 🛡</option>
+                </select>
+            </div>
+
+            <textarea id="apiEditor" spellcheck="false"></textarea>
+            <div id="apiError" class="error-box"></div>
+
+            <div class="code-controls">
+                <button id="btnApplyScript" class="success" style="flex: 1; justify-content: center;">▶ Применить API скрипт</button>
+                <button id="btnClearScript" class="danger">Сброс в рандом</button>
+            </div>
+        </div>
+
+        <!-- Вкладка Админ управления боем и картой -->
+        <div class="tab-content" id="adminTab">
+            <div class="admin-card">
+                <h4>
+                    <span>🗺 Генератор и биомы карты</span>
+                    <span id="mapNameBadge" style="font-size: 0.74rem; color: #38bdf8;">Стандарт</span>
+                </h4>
+                <div class="grid-3">
+                    <button class="map-preset-btn" data-map="standard">🏙 Арена</button>
+                    <button class="map-preset-btn" data-map="cqb">🧱 Лабиринт</button>
+                    <button class="map-preset-btn" data-map="fortress">🏰 Крепости</button>
+                    <button class="map-preset-btn" data-map="bridge">🌉 Мосты</button>
+                    <button class="map-preset-btn" data-map="glass">🪟 Стекло</button>
+                    <button class="map-preset-btn" data-map="open">🏜 Пустошь</button>
+                </div>
+                <div class="field-row">
+                    <span>Размер поля (px):</span>
+                    <span style="display: flex; align-items: center; gap: 5px;">
+                        <input type="number" id="arenaWidthInput" title="Ширина поля" style="width: 78px;">
+                        ×
+                        <input type="number" id="arenaHeightInput" title="Высота поля" style="width: 78px;">
+                        <button id="btnApplyArenaSize" class="primary">Применить</button>
+                    </span>
+                </div>
+                <div class="grid-2" style="margin-top: 2px;">
+                    <button id="btnToggleBuild" class="purple" style="justify-content: center;">🧱 Рисовать стены мышью</button>
+                    <select id="buildWallType" title="Тип рисуемого препятствия">
+                        <option value="wall">Бетон (непробив., непрозр.)</option>
+                        <option value="destructible">Баррикада (разруш., 60 HP)</option>
+                        <option value="glass">Бронестекло (видно сквозь)</option>
+                        <option value="bunker">Бункер (разруш. 150 HP)</option>
+                    </select>
+                </div>
+                <div class="grid-2">
+                    <button id="btnRandomObstacles">+ 3 случайных укрытия</button>
+                    <button id="btnClearObstacles" class="danger">🗑 Снести все стены</button>
+                </div>
+            </div>
+
+            <div class="admin-card">
+                <h4><span>👑 Админ-пульт боя</span></h4>
+                <div class="field-row">
+                    <span>Скорость времени: <strong id="timeScaleVal">1.0x</strong></span>
+                    <input type="range" id="timeScaleRange" min="0.1" max="3.0" step="0.1" value="1.0" style="width: 155px;">
+                </div>
+                <div class="grid-3">
+                    <button id="btnAdminHealAll" class="success">💚 Вылечить всех</button>
+                    <button id="btnAdminSmite">⚡ Удар молнии</button>
+                    <button id="btnAdminNuke" class="danger">☢ Очистить поле</button>
+                </div>
+                <div class="grid-2">
+                    <button id="btnAdminSquadBlue" style="border-color: #3b82f6;">+ Отряд Синих (4+1)</button>
+                    <button id="btnAdminSquadRed" style="border-color: #ef4444;">+ Отряд Красных (4+1)</button>
+                </div>
+            </div>
+
+            <div class="admin-card">
+                <h4>
+                    <span>⚡ Админ-консоль (Map & Admin API)</span>
+                    <button id="btnRunAdminScript" class="primary" style="padding: 3px 8px; font-size: 0.75rem;">▶ Выполнить</button>
+                </h4>
+                <textarea id="adminConsoleInput" spellcheck="false">// Пример управления картой и боем через AdminAPI и MapAPI:
+MapAPI.loadPreset('fortress');
+MapAPI.addObstacle({
+  x: MapAPI.width / 2 - 20,
+  y: MapAPI.height / 2 - 70,
+  w: 40,
+  h: 140,
+  type: 'destructible',
+  hp: 80
+});
+AdminAPI.setTimeScale(1.0);
+AdminAPI.healAll();</textarea>
+                <div id="adminError" class="error-box"></div>
+            </div>
+        </div>
+
+        <!-- Вкладка документации -->
+        <div class="tab-content docs-content" id="docsTab">
+            <h3>1. Сенсоры и API юнитов <code>update(unit, api)</code></h3>
+            <ul>
+                <li><strong>100% через API:</strong> У юнитов нет скрытого ИИ — даже базовый рандом реализован как API-скрипт.</li>
+                <li><code>api.move(angle, speed)</code>, <code>api.moveTo(x, y, speed)</code>, <code>api.turnTo(angle)</code></li>
+                <li><code>api.aimAt(angle)</code>, <code>api.shoot(angle)</code> (сектор ствола ±30°, урон 5 HP, кд 0.65с)</li>
+                <li><code>api.heal(target)</code> — луч медика (5 HP/с, 175 px). <strong>Работает только на видимые цели!</strong></li>
+                <li><code>api.getVisibleUnits()</code>, <code>api.getVisibleEnemies()</code>, <code>api.getVisibleAllies()</code>, <code>api.getNearestVisibleEnemy()</code>, <code>api.canSee(target)</code></li>
+                <li><code>api.getObstacles()</code>, <code>api.getVisibleObstacles()</code> — список препятствий на карте (с полями <code>id, x, y, w, h, type, hp, maxHp, blocksVision, destructible</code>)</li>
+                <li><code>api.isBlockedAhead(angle, dist)</code>, <code>api.distanceTo(target)</code>, <code>api.angleTo(target)</code></li>
+                <li><strong>Танки:</strong> <code>api.getVehicles()</code>, <code>api.getNearestVehicle(maxDist)</code> (только доступные для посадки), <code>api.enterVehicle(v, seat?)</code>, <code>api.exitVehicle()</code>. У сидящего юнита: <code>unit.vehicleId</code>, <code>unit.vehicleSeat</code> (<code>'driver'</code> — гусеницы, <code>'gunner'</code> — башня)</li>
+            </ul>
+
+            <h3>2. Управление картой и препятствиями (<code>window.MapAPI</code>)</h3>
+            <ul>
+                <li><code>MapAPI.loadPreset(name)</code> — загрузить карту: <code>'standard'</code>, <code>'cqb'</code>, <code>'fortress'</code>, <code>'bridge'</code>, <code>'glass'</code>, <code>'open'</code></li>
+                <li><code>MapAPI.setSize(width, height)</code> — размер поля в игровых пикселях (от 600×400 до 6000×6000), не зависит от экрана; текущий размер — <code>MapAPI.width</code>, <code>MapAPI.height</code></li>
+                <li><code>MapAPI.setTheme(bgColor, gridColor, wallColor)</code> — изменить цвета и стиль арены</li>
+                <li><code>MapAPI.getObstacles()</code> — получить массив всех препятствий</li>
+                <li><code>MapAPI.addObstacle({ x, y, w, h, type, hp, blocksVision, vx, vy })</code> — создать препятствие (типы: <code>'wall'</code>, <code>'destructible'</code>, <code>'glass'</code>, <code>'bunker'</code>)</li>
+                <li><code>MapAPI.updateObstacle(id, props)</code> — изменить размер, позицию, HP, скорость движения (<code>vx, vy</code>) или свойства стены</li>
+                <li><code>MapAPI.damageObstacle(id, dmg)</code> / <code>MapAPI.removeObstacle(id)</code> / <code>MapAPI.clearObstacles()</code></li>
+                <li><code>MapAPI.generateRandom(count)</code> — сгенерировать случайные укрытия</li>
+            </ul>
+
+            <h3>3. Админ-управление боем (<code>window.AdminAPI</code>)</h3>
+            <ul>
+                <li><code>AdminAPI.setTimeScale(scale)</code> — ускорение/замедление боя (0.1x – 5x)</li>
+                <li><code>AdminAPI.pause()</code> / <code>AdminAPI.resume()</code> — пауза и продолжение</li>
+                <li><code>AdminAPI.spawn(team, role, x, y)</code> / <code>AdminAPI.spawnSquad(team, infCount, medCount, x, y)</code></li>
+                <li><code>AdminAPI.killUnit(id)</code> / <code>AdminAPI.damageUnit(id, dmg)</code> / <code>AdminAPI.healUnit(id, amount)</code></li>
+                <li><code>AdminAPI.teleportUnit(id, x, y)</code> / <code>AdminAPI.setUnitStats(id, { hp, maxHp, speed })</code></li>
+                <li><code>AdminAPI.healAll(team?)</code> / <code>AdminAPI.smiteRandomEnemy(team?)</code> / <code>AdminAPI.clearUnits(team?)</code></li>
+                <li><code>AdminAPI.spawnTank(x?, y?)</code> — создать пустой нейтральный танк (в него может сесть юнит любой команды)</li>
+                <li><code>AdminAPI.setRules({ bulletDamage, fireCooldown, healRate, visionRange, rocketDirectDamage, rocketSplashDamage, tankFireCooldown })</code> — изменение правил боя на лету</li>
+                <li><code>AdminAPI.setTeamAI(team, fn)</code> / <code>AdminAPI.setUnitAI(id, fn)</code></li>
+            </ul>
+
+            <h3>Управление из Python 🐍</h3>
+            <ul>
+                <li>Запустите <code>python example_bot.py</code> — игра откроется уже подключённой. Если страница открыта вручную, нажмите «🐍 Python».</li>
+                <li>В Python те же имена методов: <code>api.move()</code>, <code>api.getVisibleEnemies()</code>, <code>game.admin.spawn()</code>, <code>game.map.setSize()</code>.</li>
+                <li>Последние команды Python действуют, пока не придут новые. После отключения команда возвращается к стандартному рандому.</li>
+            </ul>
+
+            <h3>4. Танк — боевая техника 🛡</h3>
+            <ul>
+                <li><strong>1000 HP.</strong> У танка <strong>нет собственного ИИ</strong> — он стоит на месте, пока в него не сядет экипаж. ИИ танка — это скрипты юнитов внутри.</li>
+                <li><strong>Два места, разные юниты:</strong> <code>driver</code> (механик-водитель) управляет <strong>гусеницами</strong> — команды <code>api.move()/moveTo()/turnTo()</code> двигают и поворачивают корпус; <code>gunner</code> (наводчик) управляет <strong>башней</strong> — команды <code>api.aimAt()/shoot()</code> вращают башню (полные 360°) и стреляют ракетами.</li>
+                <li><strong>Посадка:</strong> в <strong>пустой</strong> танк может сесть юнит <strong>любой команды</strong> (<code>api.enterVehicle(v, 'driver'|'gunner')</code>, рядом с танком). Пока в танке есть экипаж — досесть могут только союзники. Команды экипажа запрещены для чужого места: водитель не стреляет, наводчик не ездит.</li>
+                <li><strong>Ракеты:</strong> летят <strong>прямо</strong>, пока не достигнут юнита или препятствия, затем <strong>взрываются</strong>. Прямое попадание: <strong>−100 HP</strong>. Урон по радиусу взрыва: <strong>−25 HP</strong>. Радиус взрыва = <strong>2.5 × радиус юнита</strong> (35 px). По разрушаемым препятствиям: 100 прямо / 25 по радиусу.</li>
+                <li><strong>Размеры и скорости:</strong> башня в <strong>1.5 раза</strong> больше обычного юнита (радиус 21 px), корпус ещё крупнее (радиус столкновений 36 px). Скорость хода <strong>ниже</strong> пехоты (70 против 135). Скорость поворота башни в <strong>1.5 раза ниже</strong> скорости поворота юнита (~2.13 рад/с). Перезарядка в <strong>3 раза медленнее</strong> обычной (1.95 с против 0.65 с).</li>
+                <li><strong>Экипаж в безопасности:</strong> сидящих юнитов нельзя ни попасть, ни увидеть снаружи — броня принимает урон на себя. При уничтожении танка экипаж выбрасывается и попадает под взрыв боеукладки (50 урона в радиусе 70 px).</li>
+                <li>Обычные пули тоже попадают в танк (5 урона) — 1000 HP дают ему огромное преимущество.</li>
+            </ul>
+        </div>
+    </aside>
+</div>
+
+<script>
+(() => {
+    // --- КОНФИГУРАЦИЯ СИМУЛЯТОРА ---
+    const CONFIG = {
+        INFANTRY_HP: 100,
+        MEDIC_HP: 50,
+        BULLET_DAMAGE: 5,
+        FIRE_COOLDOWN: 0.65,
+        HEAL_RATE: 5,
+        HEAL_RANGE: 175,
+        UNIT_RADIUS: 14,
+        INFANTRY_SPEED: 135,
+        MEDIC_SPEED: 148,
+        BULLET_SPEED: 520,
+        BULLET_RADIUS: 3.5,
+
+        // Параметры зрения и поворотов
+        VISION_RANGE: 340,
+        VISION_HALF_ANGLE: (42 * Math.PI) / 180,
+        BODY_TURN_SPEED: 3.2,
+        WEAPON_TURN_SPEED: 16.0,
+        WEAPON_MAX_OFFSET: (30 * Math.PI) / 180,
+
+        // --- ТАНК (боевая техника) ---
+        TANK_HP: 1000,                                   // 1000 HP
+        TANK_HULL_RADIUS: 36,                            // радиус столкновений корпуса
+        TANK_TURRET_RADIUS: 14 * 1.5,                    // башня в 1.5 раза больше обычного юнита (= 21)
+        TANK_SPEED: 70,                                  // ниже скорости обычного юнита (135)
+        TANK_TURN_SPEED: 1.8,                            // поворот корпуса на гусеницах
+        TANK_TURRET_TURN_SPEED: 3.2 / 1.5,               // поворот башни в 1.5 раза медленнее поворота юнита (~2.13)
+        TANK_FIRE_COOLDOWN: 0.65 * 3,                    // скорость стрельбы в 3 раза ниже обычной (= 1.95 с)
+        TANK_BARREL_LENGTH: 46,                          // длина ствола (для вылета ракеты)
+        ROCKET_SPEED: 430,
+        ROCKET_RADIUS: 5,
+        ROCKET_DIRECT_DAMAGE: 100,                       // прямой удар снаряда: −100 HP
+        ROCKET_SPLASH_DAMAGE: 25,                        // урон по радиусу взрыва: −25 HP
+        ROCKET_EXPLOSION_RADIUS: 14 * 2.5,               // радиус взрыва в 2.5 раза больше радиуса юнита (= 35)
+        TANK_WRECK_DAMAGE: 50,                           // взрыв боеукладки при уничтожении танка
+        TANK_WRECK_RADIUS: 70,
+        BOARD_RANGE_MARGIN: 16,                          // сесть можно рядом с танком
+
+        // --- РАЗМЕР ПОЛЯ (в игровых пикселях, не зависит от экрана) ---
+        ARENA_WIDTH: 1600,
+        ARENA_HEIGHT: 900,
+        ARENA_MIN_WIDTH: 600,
+        ARENA_MIN_HEIGHT: 400,
+        ARENA_MAX_SIZE: 6000,
+
+        INITIAL_INFANTRY: 5,
+        INITIAL_MEDICS: 2,
+        INITIAL_TANKS: 1,
+        OBSTACLE_COUNT: 5
+    };
+
+    // --- DOM ЭЛЕМЕНТЫ ---
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const container = document.getElementById('arenaContainer');
+    const blueCountEl = document.getElementById('blueCount');
+    const blueMedicCountEl = document.getElementById('blueMedicCount');
+    const redCountEl = document.getElementById('redCount');
+    const redMedicCountEl = document.getElementById('redMedicCount');
+    const tankCountEl = document.getElementById('tankCount');
+    const tankFreeCountEl = document.getElementById('tankFreeCount');
+    const btnPause = document.getElementById('btnPause');
+    const btnReset = document.getElementById('btnReset');
+    const btnToggleFov = document.getElementById('btnToggleFov');
+    const btnAddBlue = document.getElementById('btnAddBlue');
+    const btnAddBlueMedic = document.getElementById('btnAddBlueMedic');
+    const btnAddRed = document.getElementById('btnAddRed');
+    const btnAddRedMedic = document.getElementById('btnAddRedMedic');
+    const btnAddTank = document.getElementById('btnAddTank');
+    const btnToggleApi = document.getElementById('btnToggleApi');
+    const apiPanel = document.getElementById('apiPanel');
+    const apiEditor = document.getElementById('apiEditor');
+    const apiError = document.getElementById('apiError');
+    const teamTarget = document.getElementById('teamTarget');
+    const presetSelect = document.getElementById('presetSelect');
+    const btnApplyScript = document.getElementById('btnApplyScript');
+    const btnClearScript = document.getElementById('btnClearScript');
+    const toastEl = document.getElementById('toast');
+    const inspectorEl = document.getElementById('unitInspector');
+    const buildBannerEl = document.getElementById('buildBanner');
+
+    // Элементы Админ-панели и Карты
+    const mapNameBadge = document.getElementById('mapNameBadge');
+    const btnToggleBuild = document.getElementById('btnToggleBuild');
+    const buildWallType = document.getElementById('buildWallType');
+    const btnRandomObstacles = document.getElementById('btnRandomObstacles');
+    const btnClearObstacles = document.getElementById('btnClearObstacles');
+    const timeScaleRange = document.getElementById('timeScaleRange');
+    const timeScaleVal = document.getElementById('timeScaleVal');
+    const btnAdminHealAll = document.getElementById('btnAdminHealAll');
+    const btnAdminSmite = document.getElementById('btnAdminSmite');
+    const btnAdminNuke = document.getElementById('btnAdminNuke');
+    const btnAdminSquadBlue = document.getElementById('btnAdminSquadBlue');
+    const btnAdminSquadRed = document.getElementById('btnAdminSquadRed');
+    const adminConsoleInput = document.getElementById('adminConsoleInput');
+    const btnRunAdminScript = document.getElementById('btnRunAdminScript');
+    const adminError = document.getElementById('adminError');
+    const arenaWidthInput = document.getElementById('arenaWidthInput');
+    const arenaHeightInput = document.getElementById('arenaHeightInput');
+    const btnApplyArenaSize = document.getElementById('btnApplyArenaSize');
+    const btnFitView = document.getElementById('btnFitView');
+    const btnPython = document.getElementById('btnPython');
+
+    // --- СОСТОЯНИЕ СИМУЛЯЦИИ ---
+    let width = CONFIG.ARENA_WIDTH;   // размер игрового поля, а не холста
+    let height = CONFIG.ARENA_HEIGHT;
+    // Камера: x, y — точка поля в левом верхнем углу холста; fit — показывать поле целиком
+    const view = { x: 0, y: 0, scale: 1, fit: true };
+    let panDrag = null;
+    let battleId = 0;
+    let isPaused = false;
+    let timeScale = 1.0;
+    let showFovCones = true;
+    let buildMode = false;
+    let lastTime = 0;
+    let nextUnitId = 1;
+    let nextObstacleId = 1;
+    let selectedUnitId = null;
+    let selectedObstacleId = null;
+
+    let units = [];
+    let bullets = [];
+    let particles = [];
+    let explosions = [];
+    let obstacles = [];
+
+    // Настройки темы карты
+    let mapTheme = {
+        name: 'Арена',
+        bgColor: '#0b1120',
+        gridColor: 'rgba(30, 41, 59, 0.45)',
+        dotColor: 'rgba(51, 65, 85, 0.35)'
+    };
+
+    // Состояние рисования стен мышью
+    let dragWall = null;
+
+    // Пользовательские API-контроллеры
+    const teamControllers = {
+        blue: null,
+        red: null
+    };
+    const unitControllers = new Map();
+
+    // --- МАТЕМАТИКА УГЛОВ И ГЕОМЕТРИИ ---
+    function normalizeAngle(a) {
+        while (a > Math.PI) a -= Math.PI * 2;
+        while (a < -Math.PI) a += Math.PI * 2;
+        return a;
+    }
+
+    function rotateTowards(current, target, maxDelta) {
+        const diff = normalizeAngle(target - current);
+        if (Math.abs(diff) <= maxDelta) return normalizeAngle(target);
+        return normalizeAngle(current + Math.sign(diff) * maxDelta);
+    }
+
+    function clampAngleOffset(angle, center, maxOffset) {
+        const diff = normalizeAngle(angle - center);
+        if (diff > maxOffset) return normalizeAngle(center + maxOffset);
+        if (diff < -maxOffset) return normalizeAngle(center - maxOffset);
+        return normalizeAngle(angle);
+    }
+
+    function segmentIntersectsRect(x1, y1, x2, y2, obs) {
+        let t0 = 0;
+        let t1 = 1;
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+
+        const checks = [
+            [-dx, x1 - obs.x],
+            [dx, (obs.x + obs.w) - x1],
+            [-dy, y1 - obs.y],
+            [dy, (obs.y + obs.h) - y1]
+        ];
+
+        for (const [p, q] of checks) {
+            if (p === 0) {
+                if (q < 0) return false;
+            } else {
+                const r = q / p;
+                if (p < 0) {
+                    if (r > t1) return false;
+                    if (r > t0) t0 = r;
+                } else {
+                    if (r < t0) return false;
+                    if (r < t1) t1 = r;
+                }
+            }
+        }
+        return t0 <= t1;
+    }
+
+    function castVisionRay(ox, oy, angle, maxDist) {
+        const dx = Math.cos(angle);
+        const dy = Math.sin(angle);
+        let bestDist = maxDist;
+
+        if (dx > 0) bestDist = Math.min(bestDist, (width - ox) / dx);
+        else if (dx < 0) bestDist = Math.min(bestDist, -ox / dx);
+
+        if (dy > 0) bestDist = Math.min(bestDist, (height - oy) / dy);
+        else if (dy < 0) bestDist = Math.min(bestDist, -oy / dy);
+
+        for (const obs of obstacles) {
+            if (!obs.blocksVision) continue; // Стекло не перекрывает обзор
+            let t0 = 0;
+            let t1 = bestDist;
+            const checks = [
+                [-dx, ox - obs.x],
+                [dx, (obs.x + obs.w) - ox],
+                [-dy, oy - obs.y],
+                [dy, (obs.y + obs.h) - oy]
+            ];
+            let hit = true;
+            for (const [p, q] of checks) {
+                if (p === 0) {
+                    if (q < 0) { hit = false; break; }
+                } else {
+                    const r = q / p;
+                    if (p < 0) {
+                        if (r > t1) { hit = false; break; }
+                        if (r > t0) t0 = r;
+                    } else {
+                        if (r < t0) { hit = false; break; }
+                        if (r < t1) t1 = r;
+                    }
+                }
+            }
+            if (hit && t0 >= 0 && t0 < bestDist) {
+                bestDist = t0;
+            }
+        }
+
+        return {
+            x: ox + dx * bestDist,
+            y: oy + dy * bestDist,
+            dist: bestDist
+        };
+    }
+
+    function checkUnitCanSee(observer, target) {
+        if (!observer || !target || !observer.isAlive || !target.isAlive) return false;
+        if (observer.id === target.id) return true;
+
+        const dx = target.x - observer.x;
+        const dy = target.y - observer.y;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist - target.radius > CONFIG.VISION_RANGE) return false;
+
+        const angleToTarget = Math.atan2(dy, dx);
+        const angleDiff = Math.abs(normalizeAngle(angleToTarget - observer.angle));
+
+        const angularRadius = dist > 0 ? Math.atan2(target.radius * 0.7, dist) : Math.PI;
+        if (angleDiff > CONFIG.VISION_HALF_ANGLE + angularRadius) return false;
+
+        for (const obs of obstacles) {
+            if (!obs.blocksVision) continue;
+            if (segmentIntersectsRect(observer.x, observer.y, target.x, target.y, obs)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    function checkUnitCanSeeObstacle(observer, obs) {
+        if (!observer || !obs) return false;
+        const cx = obs.x + obs.w / 2;
+        const cy = obs.y + obs.h / 2;
+        const dist = Math.hypot(cx - observer.x, cy - observer.y);
+        if (dist - Math.max(obs.w, obs.h) * 0.5 > CONFIG.VISION_RANGE) return false;
+
+        const angleToObs = Math.atan2(cy - observer.y, cx - observer.x);
+        const angleDiff = Math.abs(normalizeAngle(angleToObs - observer.angle));
+        if (angleDiff > CONFIG.VISION_HALF_ANGLE + 0.35) return false;
+
+        for (const other of obstacles) {
+            if (other.id === obs.id || !other.blocksVision) continue;
+            if (segmentIntersectsRect(observer.x, observer.y, cx, cy, other)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // --- ШАБЛОНЫ API СКРИПТОВ ---
+    const PRESETS = {
+        random: `// Стандартное чисто рандомное поведение, работающее исключительно через API
+// Пехотинцы иногда ищут танки: садятся водителем (гусеницы) или наводчиком (башня)
+function update(unit, api) {
+  const now = performance.now();
+
+  // --- Юнит внутри танка: танк сам не имеет ИИ, им управляет экипаж ---
+  if (unit.vehicleId) {
+    if (unit.vehicleSeat === 'driver') {
+      // Гусеницы: случайное вождение
+      if (!unit.memory.nextMoveTime || now >= unit.memory.nextMoveTime) {
+        unit.memory.nextMoveTime = now + 700 + Math.random() * 1500;
+        unit.memory.moveAngle = Math.random() * Math.PI * 2;
+        unit.memory.moveSpeed = 0.55 + Math.random() * 0.45;
+      }
+      if (api.isBlockedAhead(unit.memory.moveAngle, 64)) {
+        unit.memory.moveAngle = Math.random() * Math.PI * 2;
+      }
+      api.move(unit.memory.moveAngle, unit.memory.moveSpeed);
+    } else {
+      // Башня: ракеты по видимым врагам, иначе сканирование
+      const enemy = api.getNearestVisibleEnemy();
+      if (enemy) {
+        const a = api.angleTo(enemy);
+        api.aimAt(a);
+        const diff = Math.atan2(Math.sin(a - unit.weaponAngle), Math.cos(a - unit.weaponAngle));
+        if (Math.abs(diff) < 0.18) api.shoot(a);
+      } else {
+        if (Math.random() < 0.03) api.aimAt(unit.weaponAngle + (Math.random() - 0.5) * 1.4);
+        if (Math.random() < 0.04) api.shoot(unit.weaponAngle);
+      }
+    }
+    return;
+  }
+
+  // --- Пеший пехотинец: иногда пытается сесть в доступный танк ---
+  if (unit.role === 'infantry' && !(unit.memory.tankCooldownUntil && now < unit.memory.tankCooldownUntil)) {
+    if (!unit.memory.wantsTank) {
+      unit.memory.wantsTank = Math.random() < 0.004;
+    }
+    if (unit.memory.wantsTank) {
+      const v = api.getNearestVehicle(420);
+      if (v) {
+        api.moveTo(v.x, v.y, 1.0);
+        if (api.distanceTo(v) <= v.radius + unit.radius + 14) {
+          if (api.enterVehicle(v)) {
+            unit.memory.wantsTank = false;
+            return;
+          }
+          // Место заняли раньше — остыть и вернуться к пешему бою
+          unit.memory.tankCooldownUntil = now + 6000;
+          unit.memory.wantsTank = false;
+        }
+        return;
+      }
+      unit.memory.wantsTank = false;
+    }
+  }
+
+  if (!unit.memory.nextMoveTime || now >= unit.memory.nextMoveTime) {
+    unit.memory.nextMoveTime = now + 500 + Math.random() * 1400;
+    unit.memory.moveAngle = Math.random() * Math.PI * 2;
+    unit.memory.moveSpeed = 0.4 + Math.random() * 0.6;
+  }
+
+  if (api.isBlockedAhead(unit.memory.moveAngle, 32)) {
+    unit.memory.moveAngle = Math.random() * Math.PI * 2;
+  }
+
+  api.move(unit.memory.moveAngle, unit.memory.moveSpeed);
+
+  if (unit.role === 'medic') {
+    const visible = api.getVisibleUnits();
+    if (visible.length > 0 && Math.random() < 0.25) {
+      const randomUnit = visible[Math.floor(Math.random() * visible.length)];
+      api.heal(randomUnit);
+    }
+  } else {
+    if (Math.random() < 0.08) {
+      const randomAim = unit.angle + (Math.random() - 0.5) * (Math.PI / 3);
+      api.shoot(randomAim);
+    }
+  }
+}`,
+        visionPatrol: `// Тактика с обзором: атакует врагов, простреливает разрушаемые баррикады, медики лечат видимых раненых
+function update(unit, api) {
+  if (unit.role === 'medic') {
+    const seen = api.getVisibleUnits().filter(u => u.hp < u.maxHp);
+    if (seen.length > 0) {
+      seen.sort((a, b) => api.distanceTo(a) - api.distanceTo(b));
+      const patient = seen[0];
+      if (api.distanceTo(patient) > 130) {
+        api.moveTo(patient.x, patient.y, 1.0);
+      } else {
+        api.turnTo(api.angleTo(patient));
+      }
+      api.heal(patient);
+      return;
+    }
+  } else {
+    const enemy = api.getNearestVisibleEnemy();
+    if (enemy) {
+      unit.memory.lastSeen = { x: enemy.x, y: enemy.y, time: performance.now() };
+      const angle = api.angleTo(enemy);
+      if (api.distanceTo(enemy) > 170) {
+        api.move(angle, 1.0);
+      } else {
+        api.turnTo(angle);
+      }
+      api.shoot(angle);
+      return;
+    }
+
+    // Если перед нами разрушаемая баррикада — расчищаем проход!
+    const barricades = api.getVisibleObstacles().filter(o => o.destructible);
+    if (barricades.length > 0) {
+      const b = barricades[0];
+      const aimAngle = Math.atan2((b.y + b.h / 2) - unit.y, (b.x + b.w / 2) - unit.x);
+      api.turnTo(aimAngle);
+      api.shoot(aimAngle);
+      return;
+    }
+
+    if (unit.memory.lastSeen && performance.now() - unit.memory.lastSeen.time < 2500) {
+      api.moveTo(unit.memory.lastSeen.x, unit.memory.lastSeen.y, 0.9);
+      return;
+    }
+  }
+
+  const now = performance.now();
+  if (!unit.memory.nextMove || now >= unit.memory.nextMove || api.isBlockedAhead(unit.memory.dir, 32)) {
+    unit.memory.nextMove = now + 700 + Math.random() * 1200;
+    unit.memory.dir = Math.random() * Math.PI * 2;
+  }
+  api.move(unit.memory.dir, 0.75);
+}`,
+        quickSnap: `// Быстрая доводка ±30°: боец бежит по курсу и мгновенно перебрасывает ствол на врага в секторе
+function update(unit, api) {
+  const now = performance.now();
+  if (!unit.memory.dir || now >= unit.memory.nextTurn || api.isBlockedAhead(unit.memory.dir, 34)) {
+    unit.memory.nextTurn = now + 1000 + Math.random() * 1000;
+    unit.memory.dir = Math.random() * Math.PI * 2;
+  }
+  api.move(unit.memory.dir, 0.85);
+
+  if (unit.role === 'infantry') {
+    const enemy = api.getNearestVisibleEnemy();
+    if (enemy) {
+      const aimAngle = api.angleTo(enemy);
+      api.aimAt(aimAngle);
+      api.shoot(aimAngle);
+    }
+  }
+}`,
+        medicVision: `// Медик-поисковик: сканирует сектор вращением и лечит любого раненого в поле зрения
+function update(unit, api) {
+  if (unit.role === 'medic') {
+    const wounded = api.getVisibleUnits().filter(u => u.hp < u.maxHp);
+    if (wounded.length > 0) {
+      const target = wounded[0];
+      if (api.distanceTo(target) > 135) {
+        api.moveTo(target.x, target.y, 1.0);
+      } else {
+        api.turnTo(api.angleTo(target));
+      }
+      api.heal(target);
+      return;
+    }
+    api.turnTo(unit.angle + 0.8);
+  } else {
+    const now = performance.now();
+    if (!unit.memory.dir || now >= unit.memory.t || api.isBlockedAhead(unit.memory.dir, 30)) {
+      unit.memory.t = now + 900;
+      unit.memory.dir = Math.random() * Math.PI * 2;
+    }
+    api.move(unit.memory.dir, 0.7);
+  }
+}`,
+        tankCrew: `// Танковые экипажи: бойцы ищут танки и занимают места —
+// водитель управляет ГУСЕНИЦАМИ (api.move/turnTo), наводчик — БАШНЕЙ (api.aimAt/shoot).
+// У самого танка ИИ нет: он двигается и стреляет только командами экипажа.
+// В пустой танк может сесть юнит любой команды — кто успел, того и танк!
+function update(unit, api) {
+  const now = performance.now();
+
+  if (unit.vehicleId) {
+    if (unit.vehicleSeat === 'driver') {
+      // --- Водитель: держит врагов на средней дистанции, уклоняется от стен ---
+      const enemy = api.getNearestVisibleEnemy();
+      if (enemy) {
+        const d = api.distanceTo(enemy);
+        const a = api.angleTo(enemy);
+        if (d > 260) {
+          api.move(a, 1.0);            // догоняем
+        } else if (d < 150) {
+          api.move(a + Math.PI, 0.7);  // отходим назад
+        } else {
+          api.move(a + Math.PI / 2, 0.45); // маневрируем по дуге
+        }
+      } else {
+        if (!unit.memory.nextMoveTime || now >= unit.memory.nextMoveTime || api.isBlockedAhead(unit.memory.moveAngle || 0, 64)) {
+          unit.memory.nextMoveTime = now + 1200 + Math.random() * 1600;
+          unit.memory.moveAngle = Math.random() * Math.PI * 2;
+        }
+        api.move(unit.memory.moveAngle, 0.85);
+      }
+    } else {
+      // --- Наводчик: доводит башню до врага и бьёт ракетами точно по цели ---
+      const enemy = api.getNearestVisibleEnemy();
+      if (enemy) {
+        const a = api.angleTo(enemy);
+        api.aimAt(a);
+        const diff = Math.atan2(Math.sin(a - unit.weaponAngle), Math.cos(a - unit.weaponAngle));
+        if (Math.abs(diff) < 0.12) api.shoot(a); // стреляем только при точной доводке
+      } else {
+        // Сканируем горизонт башней
+        if (unit.memory.scan === undefined) unit.memory.scan = Math.random() * Math.PI * 2;
+        api.aimAt(unit.memory.scan);
+        const diff = Math.atan2(Math.sin(unit.memory.scan - unit.weaponAngle), Math.cos(unit.memory.scan - unit.weaponAngle));
+        if (Math.abs(diff) < 0.1) unit.memory.scan += Math.PI / 3;
+      }
+    }
+    return;
+  }
+
+  if (unit.role === 'medic') {
+    const wounded = api.getVisibleUnits().filter(u => u.hp < u.maxHp);
+    if (wounded.length > 0) {
+      wounded.sort((a, b) => api.distanceTo(a) - api.distanceTo(b));
+      const patient = wounded[0];
+      if (api.distanceTo(patient) > 130) {
+        api.moveTo(patient.x, patient.y, 1.0);
+      } else {
+        api.turnTo(api.angleTo(patient));
+      }
+      api.heal(patient);
+      return;
+    }
+  } else {
+    // --- Пеший боец: сначала занять место в танке, потом бой ---
+    const v = api.getNearestVehicle(520);
+    if (v) {
+      api.moveTo(v.x, v.y, 1.0);
+      if (api.distanceTo(v) <= v.radius + unit.radius + 14) api.enterVehicle(v);
+      return;
+    }
+    const enemy = api.getNearestVisibleEnemy();
+    if (enemy) {
+      const a = api.angleTo(enemy);
+      if (api.distanceTo(enemy) > 170) {
+        api.move(a, 1.0);
+      } else {
+        api.turnTo(a);
+      }
+      api.shoot(a);
+      return;
+    }
+  }
+
+  if (!unit.memory.nextMoveTime || now >= unit.memory.nextMoveTime || api.isBlockedAhead(unit.memory.dir || 0, 32)) {
+    unit.memory.nextMoveTime = now + 800 + Math.random() * 1200;
+    unit.memory.dir = Math.random() * Math.PI * 2;
+  }
+  api.move(unit.memory.dir, 0.8);
+}`
+    };
+
+    apiEditor.value = PRESETS.random;
+
+    const defaultRandomApiController = new Function(`
+        "use strict";
+        ${PRESETS.random}
+        return update;
+    `)();
+
+    // --- УТИЛИТЫ ---
+    function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastEl._timer);
+        toastEl._timer = setTimeout(() => {
+            toastEl.classList.remove('show');
+        }, 2500);
+    }
+
+    // Холст подстраивается под окно, но на размер поля это не влияет
+    function resizeCanvas() {
+        canvas.width = Math.max(1, container.clientWidth);
+        canvas.height = Math.max(1, container.clientHeight);
+        updateView();
+    }
+
+    new ResizeObserver(resizeCanvas).observe(container);
+
+    // --- КАМЕРА ---
+    function fitScale() {
+        return Math.min(canvas.width / width, canvas.height / height);
+    }
+
+    function clampViewAxis(pos, visible, total) {
+        if (visible >= total) return (total - visible) / 2; // поле уже окна — по центру
+        return Math.max(0, Math.min(total - visible, pos));
+    }
+
+    function updateView() {
+        if (view.fit || view.scale <= fitScale()) {
+            view.fit = true;
+            view.scale = fitScale();
+        }
+        view.x = clampViewAxis(view.x, canvas.width / view.scale, width);
+        view.y = clampViewAxis(view.y, canvas.height / view.scale, height);
+    }
+
+    function screenToWorld(e) {
+        const rect = canvas.getBoundingClientRect();
+        return {
+            x: view.x + (e.clientX - rect.left) / view.scale,
+            y: view.y + (e.clientY - rect.top) / view.scale
+        };
+    }
+
+    // --- РАЗМЕР ПОЛЯ ---
+    // Бой продолжается: юниты и стены, оказавшиеся за границей, сдвигаются внутрь
+    function setArenaSize(newWidth, newHeight) {
+        const w = Math.round(Number(newWidth));
+        const h = Math.round(Number(newHeight));
+        if (!Number.isFinite(w) || !Number.isFinite(h)
+            || w < CONFIG.ARENA_MIN_WIDTH || h < CONFIG.ARENA_MIN_HEIGHT
+            || w > CONFIG.ARENA_MAX_SIZE || h > CONFIG.ARENA_MAX_SIZE) {
+            throw new Error(`Размер поля должен быть от ${CONFIG.ARENA_MIN_WIDTH}x${CONFIG.ARENA_MIN_HEIGHT} до ${CONFIG.ARENA_MAX_SIZE}x${CONFIG.ARENA_MAX_SIZE}`);
+        }
+        width = w;
+        height = h;
+        for (const o of obstacles) {
+            o.w = Math.min(o.w, width);
+            o.h = Math.min(o.h, height);
+            o.x = Math.max(0, Math.min(width - o.w, o.x));
+            o.y = Math.max(0, Math.min(height - o.h, o.y));
+        }
+        for (const u of units) {
+            u.x = Math.max(u.radius, Math.min(width - u.radius, u.x));
+            u.y = Math.max(u.radius, Math.min(height - u.radius, u.y));
+        }
+        pushUnitsOutOfObstacles();
+        arenaWidthInput.value = width;
+        arenaHeightInput.value = height;
+        view.fit = true;
+        updateView();
+        return { width, height };
+    }
+
+    // --- КЛАССЫ ИГРОВЫХ СУЩНОСТЕЙ ---
+    class Unit {
+        constructor(team, role, x, y) {
+            this.id = nextUnitId++;
+            this.team = team;
+            this.role = role;
+            this.x = x;
+            this.y = y;
+
+            const maxHp = role === 'tank' ? CONFIG.TANK_HP : (role === 'medic' ? CONFIG.MEDIC_HP : CONFIG.INFANTRY_HP);
+            this.hp = maxHp;
+            this.maxHp = maxHp;
+            this.radius = role === 'tank' ? CONFIG.TANK_HULL_RADIUS : CONFIG.UNIT_RADIUS;
+            this.customSpeed = null;
+
+            this.angle = team === 'red' ? Math.PI : 0;
+            this.desiredBodyAngle = this.angle;
+            this.weaponAngle = this.angle;
+            this.desiredWeaponAngle = this.angle;
+
+            this.cooldown = Math.random() * 0.4;
+            this.hitFlash = 0;
+
+            this.healTargetId = null;
+            this._healParticleTimer = 0;
+
+            this.memory = {};
+
+            // Поля экипажа: у пеших юнитов vehicleId = null.
+            // Танк — не юнит по интеллекту: у него нет своего контроллера,
+            // им управляют сидящие внутри юниты (водитель — гусеницы, наводчик — башня).
+            this.vehicleId = null;
+            this.vehicleSeat = null;
+
+            // Поля танка
+            this.turretAngle = this.angle;
+            this.desiredTurretAngle = this.angle;
+            this.driverId = null;
+            this.gunnerId = null;
+            this.moveAngle = this.angle;
+            this.moveSpeedFactor = 0;
+            this.trackPhase = 0;
+
+            this._movedThisTick = false;
+            this._healedThisTick = false;
+            this._weaponAimedThisTick = false;
+            this._bodyTurnedThisTick = false;
+            this._turretAimedThisTick = false;
+        }
+
+        get isAlive() {
+            return this.hp > 0;
+        }
+
+        get baseSpeed() {
+            if (this.customSpeed !== null) return this.customSpeed;
+            if (this.role === 'tank') return CONFIG.TANK_SPEED;
+            return this.role === 'medic' ? CONFIG.MEDIC_SPEED : CONFIG.INFANTRY_SPEED;
+        }
+
+        takeDamage(amount) {
+            this.hp = Math.max(0, this.hp - amount);
+            this.hitFlash = 0.12;
+            spawnParticles(this.x, this.y, this.team === 'blue' ? '#60a5fa' : '#f87171', 5);
+            if (this.hp === 0) {
+                spawnParticles(this.x, this.y, '#fbbf24', 18);
+            }
+        }
+    }
+
+    class Bullet {
+        constructor(owner, x, y, angle) {
+            this.ownerId = owner.id;
+            this.team = owner.team;
+            this.x = x;
+            this.y = y;
+            this.vx = Math.cos(angle) * CONFIG.BULLET_SPEED;
+            this.vy = Math.sin(angle) * CONFIG.BULLET_SPEED;
+            this.radius = CONFIG.BULLET_RADIUS;
+            this.alive = true;
+            this.isRocket = false;
+        }
+    }
+
+    // Танковая ракета: летит прямо, пока не достигнет юнита или препятствия,
+    // после столкновения взрывается (прямой урон 100 + 25 по радиусу взрыва).
+    class Rocket extends Bullet {
+        constructor(owner, x, y, angle) {
+            super(owner, x, y, angle);
+            this.isRocket = true;
+            this.radius = CONFIG.ROCKET_RADIUS;
+            this.angle = angle;
+            this.vx = Math.cos(angle) * CONFIG.ROCKET_SPEED;
+            this.vy = Math.sin(angle) * CONFIG.ROCKET_SPEED;
+            this.trailTimer = 0;
+        }
+    }
+
+    // --- СИСТЕМА ПРЕПЯТСТВИЙ И КАРТ ---
+    function createObstacleObject(opts) {
+        const type = opts.type || 'wall';
+        const isDestructible = opts.destructible !== undefined
+            ? Boolean(opts.destructible)
+            : (type === 'destructible' || type === 'bunker');
+
+        const defaultHp = type === 'bunker' ? 150 : (type === 'destructible' ? 60 : Infinity);
+        const hp = opts.hp !== undefined ? opts.hp : defaultHp;
+
+        const blocksVision = opts.blocksVision !== undefined
+            ? Boolean(opts.blocksVision)
+            : (type !== 'glass');
+
+        return {
+            id: nextObstacleId++,
+            x: Math.round(opts.x),
+            y: Math.round(opts.y),
+            w: Math.max(12, Math.round(opts.w)),
+            h: Math.max(12, Math.round(opts.h)),
+            type,
+            destructible: isDestructible,
+            hp: isDestructible ? hp : Infinity,
+            maxHp: isDestructible ? hp : Infinity,
+            blocksVision,
+            vx: opts.vx || 0,
+            vy: opts.vy || 0,
+            hitFlash: 0
+        };
+    }
+
+    function pushUnitsOutOfObstacles() {
+        for (const u of units) {
+            if (!u.isAlive || u.vehicleId !== null) continue; // экипаж внутри техники не расталкиваем
+            for (const obs of obstacles) {
+                const closestX = Math.max(obs.x, Math.min(u.x, obs.x + obs.w));
+                const closestY = Math.max(obs.y, Math.min(u.y, obs.y + obs.h));
+                const dx = u.x - closestX;
+                const dy = u.y - closestY;
+                const dist = Math.hypot(dx, dy);
+                if (dist < u.radius) {
+                    if (dist > 0.001) {
+                        const push = u.radius - dist + 2;
+                        u.x = Math.max(u.radius, Math.min(width - u.radius, u.x + (dx / dist) * push));
+                        u.y = Math.max(u.radius, Math.min(height - u.radius, u.y + (dy / dist) * push));
+                    } else {
+                        u.x = Math.max(u.radius, Math.min(width - u.radius, obs.x - u.radius - 4));
+                    }
+                }
+            }
+        }
+    }
+
+    function generateRandomObstacles(count = CONFIG.OBSTACLE_COUNT) {
+        const margin = 105;
+        for (let i = 0; i < count; i++) {
+            const w = 45 + Math.random() * 55;
+            const h = 45 + Math.random() * 55;
+            const x = margin + Math.random() * Math.max(80, width - margin * 2 - w);
+            const y = 45 + Math.random() * Math.max(80, height - 90 - h);
+            const roll = Math.random();
+            const type = roll < 0.65 ? 'wall' : (roll < 0.88 ? 'destructible' : 'glass');
+            obstacles.push(createObstacleObject({ x, y, w, h, type }));
+        }
+        pushUnitsOutOfObstacles();
+    }
+
+    function loadMapPreset(presetName) {
+        obstacles = [];
+        selectedObstacleId = null;
+
+        const cx = width / 2;
+        const cy = height / 2;
+
+        switch (presetName) {
+            case 'cqb': {
+                mapTheme = { name: 'Лабиринт CQB', bgColor: '#0c1222', gridColor: 'rgba(56, 189, 248, 0.12)', dotColor: 'rgba(56, 189, 248, 0.25)' };
+                const cols = 3;
+                const rows = 2;
+                const stepX = (width - 260) / cols;
+                const stepY = (height - 140) / rows;
+                for (let c = 0; c < cols; c++) {
+                    for (let r = 0; r < rows; r++) {
+                        const bx = 130 + c * stepX + stepX * 0.25;
+                        const by = 70 + r * stepY + stepY * 0.2;
+                        if ((c + r) % 2 === 0) {
+                            obstacles.push(createObstacleObject({ x: bx, y: by, w: 26, h: stepY * 0.65, type: 'wall' }));
+                            obstacles.push(createObstacleObject({ x: bx + 26, y: by, w: stepX * 0.45, h: 24, type: 'destructible', hp: 50 }));
+                        } else {
+                            obstacles.push(createObstacleObject({ x: bx, y: by + stepY * 0.4, w: stepX * 0.55, h: 24, type: 'wall' }));
+                            obstacles.push(createObstacleObject({ x: bx + stepX * 0.35, y: by, w: 24, h: stepY * 0.4, type: 'glass' }));
+                        }
+                    }
+                }
+                break;
+            }
+            case 'fortress': {
+                mapTheme = { name: 'Две Крепости', bgColor: '#11101d', gridColor: 'rgba(139, 92, 246, 0.14)', dotColor: 'rgba(167, 139, 250, 0.25)' };
+                // Укрепления Синих
+                obstacles.push(createObstacleObject({ x: 145, y: 70, w: 28, h: cy - 125, type: 'wall' }));
+                obstacles.push(createObstacleObject({ x: 145, y: cy + 55, w: 28, h: cy - 125, type: 'wall' }));
+                obstacles.push(createObstacleObject({ x: 145, y: cy - 55, w: 24, h: 110, type: 'bunker', hp: 140 }));
+
+                // Укрепления Красных
+                obstacles.push(createObstacleObject({ x: width - 173, y: 70, w: 28, h: cy - 125, type: 'wall' }));
+                obstacles.push(createObstacleObject({ x: width - 173, y: cy + 55, w: 28, h: cy - 125, type: 'wall' }));
+                obstacles.push(createObstacleObject({ x: width - 169, y: cy - 55, w: 24, h: 110, type: 'bunker', hp: 140 }));
+
+                // Центральный движущийся щит
+                obstacles.push(createObstacleObject({
+                    x: cx - 16, y: cy - 65, w: 32, h: 130,
+                    type: 'wall', vy: 65
+                }));
+                break;
+            }
+            case 'bridge': {
+                mapTheme = { name: 'Три Переправы', bgColor: '#09151e', gridColor: 'rgba(16, 185, 129, 0.12)', dotColor: 'rgba(52, 211, 153, 0.25)' };
+                const wallX = cx - 22;
+                const gap = 82;
+                const topH = Math.max(40, cy * 0.45 - gap / 2);
+                const midY = topH + gap;
+                const midH = Math.max(40, (cy - midY) * 2 - gap);
+                const botY = midY + midH + gap;
+                const botH = Math.max(40, height - botY - 25);
+
+                obstacles.push(createObstacleObject({ x: wallX, y: 25, w: 44, h: topH, type: 'wall' }));
+                obstacles.push(createObstacleObject({ x: wallX, y: midY, w: 44, h: midH, type: 'wall' }));
+                obstacles.push(createObstacleObject({ x: wallX, y: botY, w: 44, h: botH, type: 'wall' }));
+
+                // Баррикады на центральном проходе
+                obstacles.push(createObstacleObject({ x: wallX + 6, y: cy - gap / 2, w: 32, h: gap, type: 'destructible', hp: 70 }));
+                break;
+            }
+            case 'glass': {
+                mapTheme = { name: 'Стеклянный павильон', bgColor: '#0a1628', gridColor: 'rgba(125, 211, 252, 0.16)', dotColor: 'rgba(186, 230, 253, 0.3)' };
+                obstacles.push(createObstacleObject({ x: cx - 120, y: 80, w: 22, h: height - 160, type: 'glass' }));
+                obstacles.push(createObstacleObject({ x: cx + 98, y: 80, w: 22, h: height - 160, type: 'glass' }));
+                obstacles.push(createObstacleObject({ x: cx - 45, y: cy - 45, w: 90, h: 90, type: 'destructible', hp: 90 }));
+                break;
+            }
+            case 'open': {
+                mapTheme = { name: 'Открытая пустошь', bgColor: '#14110f', gridColor: 'rgba(245, 158, 11, 0.1)', dotColor: 'rgba(251, 191, 36, 0.2)' };
+                break;
+            }
+            case 'standard':
+            default: {
+                mapTheme = { name: 'Стандартная арена', bgColor: '#0b1120', gridColor: 'rgba(30, 41, 59, 0.45)', dotColor: 'rgba(51, 65, 85, 0.35)' };
+                generateRandomObstacles(CONFIG.OBSTACLE_COUNT);
+                break;
+            }
+        }
+
+        mapNameBadge.textContent = mapTheme.name;
+        pushUnitsOutOfObstacles();
+    }
+
+    function isPositionBlocked(x, y, radius) {
+        if (x < radius || x > width - radius || y < radius || y > height - radius) return true;
+        for (const obs of obstacles) {
+            const closestX = Math.max(obs.x, Math.min(x, obs.x + obs.w));
+            const closestY = Math.max(obs.y, Math.min(y, obs.y + obs.h));
+            const dx = x - closestX;
+            const dy = y - closestY;
+            if ((dx * dx + dy * dy) < radius * radius) return true;
+        }
+        return false;
+    }
+
+    function spawnUnit(team, role = 'infantry', customX = null, customY = null) {
+        let x = customX;
+        let y = customY;
+
+        if (x === null || y === null) {
+            if (role === 'tank') {
+                // Пустой танк появляется ближе к центру карты — он нейтрален и доступен обеим командам
+                for (let attempt = 0; attempt < 60; attempt++) {
+                    const candX = width * 0.28 + Math.random() * width * 0.44;
+                    const candY = height * 0.22 + Math.random() * height * 0.56;
+                    if (!isPositionBlocked(candX, candY, CONFIG.TANK_HULL_RADIUS + 6)) {
+                        x = candX;
+                        y = candY;
+                        break;
+                    }
+                }
+                if (x === null) {
+                    x = width / 2;
+                    y = height / 2;
+                }
+            } else {
+                for (let attempt = 0; attempt < 45; attempt++) {
+                    const sideX = team === 'blue'
+                        ? 35 + Math.random() * (width * 0.22)
+                        : width * 0.78 + Math.random() * (width * 0.22 - 35);
+                    const randY = 35 + Math.random() * (height - 70);
+                    if (!isPositionBlocked(sideX, randY, CONFIG.UNIT_RADIUS + 4)) {
+                        x = sideX;
+                        y = randY;
+                        break;
+                    }
+                }
+                if (x === null) {
+                    x = team === 'blue' ? 45 : width - 45;
+                    y = height / 2;
+                }
+            }
+        }
+
+        const unit = new Unit(team, role, x, y);
+        units.push(unit);
+        return unit;
+    }
+
+    function resetBattle(keepCurrentMap = false) {
+        battleId++;
+        units = [];
+        bullets = [];
+        particles = [];
+        explosions = [];
+        unitControllers.clear();
+        nextUnitId = 1;
+        selectedUnitId = null;
+        selectedObstacleId = null;
+        inspectorEl.style.display = 'none';
+
+        if (!keepCurrentMap) {
+            loadMapPreset('standard');
+        } else {
+            pushUnitsOutOfObstacles();
+        }
+
+        for (let i = 0; i < CONFIG.INITIAL_INFANTRY; i++) {
+            spawnUnit('blue', 'infantry');
+            spawnUnit('red', 'infantry');
+        }
+        for (let i = 0; i < CONFIG.INITIAL_MEDICS; i++) {
+            spawnUnit('blue', 'medic');
+            spawnUnit('red', 'medic');
+        }
+        // Пустые нейтральные танки: в них может сесть юнит любой команды
+        for (let i = 0; i < CONFIG.INITIAL_TANKS; i++) {
+            spawnUnit(null, 'tank');
+        }
+        updateStats();
+    }
+
+    function spawnParticles(x, y, color, count) {
+        for (let i = 0; i < count; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = 30 + Math.random() * 110;
+            particles.push({
+                x, y,
+                vx: Math.cos(angle) * speed,
+                vy: Math.sin(angle) * speed,
+                life: 0.25 + Math.random() * 0.25,
+                maxLife: 0.5,
+                color
+            });
+        }
+    }
+
+    // --- ФИЗИЧЕСКИЕ ИСПОЛНИТЕЛИ КОМАНД API ---
+    function setDesiredBodyAngle(unit, angle) {
+        unit.desiredBodyAngle = normalizeAngle(angle);
+        unit._bodyTurnedThisTick = true;
+    }
+
+    function setDesiredWeaponAngle(unit, angle) {
+        unit.desiredWeaponAngle = clampAngleOffset(angle, unit.angle, CONFIG.WEAPON_MAX_OFFSET);
+        unit._weaponAimedThisTick = true;
+    }
+
+    function applyRotations(unit, dt) {
+        unit.angle = rotateTowards(unit.angle, unit.desiredBodyAngle, CONFIG.BODY_TURN_SPEED * dt);
+
+        if (!unit._weaponAimedThisTick) {
+            unit.desiredWeaponAngle = unit.angle;
+        } else {
+            unit.desiredWeaponAngle = clampAngleOffset(unit.desiredWeaponAngle, unit.angle, CONFIG.WEAPON_MAX_OFFSET);
+        }
+
+        const nextWeapon = rotateTowards(unit.weaponAngle, unit.desiredWeaponAngle, CONFIG.WEAPON_TURN_SPEED * dt);
+        unit.weaponAngle = clampAngleOffset(nextWeapon, unit.angle, CONFIG.WEAPON_MAX_OFFSET);
+    }
+
+    function moveUnit(unit, angle, speedFactor, dt) {
+        if (unit._movedThisTick) return;
+        unit._movedThisTick = true;
+
+        const clampedSpeed = Math.max(0, Math.min(1, speedFactor));
+        setDesiredBodyAngle(unit, angle);
+
+        const angleDiff = Math.abs(normalizeAngle(angle - unit.angle));
+        const turnPenalty = angleDiff > Math.PI / 2 ? 0.65 : 1.0;
+
+        const vx = Math.cos(angle) * unit.baseSpeed * clampedSpeed * turnPenalty * dt;
+        const vy = Math.sin(angle) * unit.baseSpeed * clampedSpeed * turnPenalty * dt;
+
+        const nextX = unit.x + vx;
+        if (!isPositionBlocked(nextX, unit.y, unit.radius)) {
+            unit.x = nextX;
+        }
+
+        const nextY = unit.y + vy;
+        if (!isPositionBlocked(unit.x, nextY, unit.radius)) {
+            unit.y = nextY;
+        }
+    }
+
+    function unitShoot(unit, angle = null) {
+        if (unit.role === 'medic') return false;
+
+        if (angle !== null) {
+            setDesiredWeaponAngle(unit, angle);
+            const clampedTarget = clampAngleOffset(angle, unit.angle, CONFIG.WEAPON_MAX_OFFSET);
+            unit.weaponAngle = rotateTowards(unit.weaponAngle, clampedTarget, CONFIG.WEAPON_TURN_SPEED * 0.04);
+        }
+
+        if (unit.cooldown > 0) return false;
+
+        unit.cooldown = CONFIG.FIRE_COOLDOWN;
+
+        const fireAngle = unit.weaponAngle;
+        const muzzleDist = unit.radius + 6;
+        const bx = unit.x + Math.cos(fireAngle) * muzzleDist;
+        const by = unit.y + Math.sin(fireAngle) * muzzleDist;
+
+        bullets.push(new Bullet(unit, bx, by, fireAngle));
+        return true;
+    }
+
+    function unitHeal(medic, target, dt) {
+        if (medic.role !== 'medic') return false;
+        if (medic._healedThisTick) return false;
+        if (!target || !target.isAlive || target.id === medic.id) return false;
+
+        // Медик лечит только того, кого видит
+        if (!checkUnitCanSee(medic, target)) return false;
+
+        const dist = Math.hypot(target.x - medic.x, target.y - medic.y);
+        if (dist > CONFIG.HEAL_RANGE) return false;
+        if (target.hp >= target.maxHp) return false;
+
+        medic._healedThisTick = true;
+        medic.healTargetId = target.id;
+        setDesiredBodyAngle(medic, Math.atan2(target.y - medic.y, target.x - medic.x));
+
+        target.hp = Math.min(target.maxHp, target.hp + CONFIG.HEAL_RATE * dt);
+
+        medic._healParticleTimer -= dt;
+        if (medic._healParticleTimer <= 0) {
+            medic._healParticleTimer = 0.22;
+            spawnParticles(target.x, target.y, '#34d399', 2);
+        }
+
+        return true;
+    }
+
+    function damageObstacle(obs, dmg) {
+        if (!obs || !obs.destructible) return;
+        obs.hp = Math.max(0, obs.hp - dmg);
+        obs.hitFlash = 0.12;
+        if (obs.hp === 0) {
+            spawnParticles(obs.x + obs.w / 2, obs.y + obs.h / 2, '#f59e0b', 22);
+            obstacles = obstacles.filter(o => o.id !== obs.id);
+            if (selectedObstacleId === obs.id) selectedObstacleId = null;
+        }
+    }
+
+    // --- ТАНК: ЭКИПАЖ, ПОСАДКА/ВЫСАДКА, ФИЗИКА, РАКЕТЫ ---
+    // Танк сам по себе не имеет интеллекта: у него нет своего контроллера.
+    // Гусеницами управляет один юнит (driver), башней — другой (gunner).
+
+    function isVehicle(u) {
+        return !!u && u.role === 'tank';
+    }
+
+    function getCrew(tank) {
+        return units.filter(u => u.vehicleId === tank.id && u.isAlive);
+    }
+
+    function vehicleSeatFree(tank, seat) {
+        return seat === 'driver' ? tank.driverId === null : tank.gunnerId === null;
+    }
+
+    // Правила занятия места (без учёта дистанции): юнит не сидит в другой технике,
+    // место свободно, а в пустой танк может сесть юнит ЛЮБОЙ команды —
+    // пока в танке есть экипаж, досаживаться могут только союзники.
+    function canOccupySeatRules(unit, tank, seat = null) {
+        if (!tank || !isVehicle(tank) || !tank.isAlive) return false;
+        if (!unit || !unit.isAlive || unit.vehicleId !== null) return false;
+        const crew = getCrew(tank);
+        if (crew.length > 0 && crew[0].team !== unit.team) return false;
+        if (seat) return vehicleSeatFree(tank, seat);
+        return vehicleSeatFree(tank, 'driver') || vehicleSeatFree(tank, 'gunner');
+    }
+
+    function canUnitEnterVehicle(unit, tank, seat = null) {
+        if (!canOccupySeatRules(unit, tank, seat)) return false;
+        const dist = Math.hypot(tank.x - unit.x, tank.y - unit.y);
+        return dist <= tank.radius + unit.radius + CONFIG.BOARD_RANGE_MARGIN;
+    }
+
+    function seatWorldPos(tank, seat) {
+        if (seat === 'driver') {
+            // Механик-водитель — в задней части корпуса
+            return {
+                x: tank.x - Math.cos(tank.angle) * 15,
+                y: tank.y - Math.sin(tank.angle) * 15
+            };
+        }
+        // Наводчик — на оси башни (центр танка)
+        return { x: tank.x, y: tank.y };
+    }
+
+    // Позиция и ориентация экипажа наследуется от машины:
+    // водитель смотрит по корпусу, наводчик — по башне
+    function syncCrewFromVehicle() {
+        for (const u of units) {
+            if (u.vehicleId === null || !u.isAlive) continue;
+            const tank = units.find(t => t.id === u.vehicleId);
+            if (!tank || !tank.isAlive) continue;
+            const pos = seatWorldPos(tank, u.vehicleSeat);
+            u.x = pos.x;
+            u.y = pos.y;
+            u.angle = u.vehicleSeat === 'driver' ? tank.angle : tank.turretAngle;
+            u.weaponAngle = u.angle;
+            u.desiredBodyAngle = u.angle;
+            u.desiredWeaponAngle = u.angle;
+        }
+    }
+
+    function boardVehicle(unit, tank, seat = null) {
+        if (!canUnitEnterVehicle(unit, tank, seat)) return false;
+
+        let finalSeat = seat;
+        if (!finalSeat || !vehicleSeatFree(tank, finalSeat)) {
+            finalSeat = vehicleSeatFree(tank, 'driver') ? 'driver'
+                : (vehicleSeatFree(tank, 'gunner') ? 'gunner' : null);
+        }
+        if (!finalSeat) return false;
+
+        if (getCrew(tank).length === 0) {
+            // Пустой танк переходит команде первого севшего юнита (любой команды!)
+            tank.team = unit.team;
+            tank.angle = unit.angle;
+            tank.desiredBodyAngle = unit.angle;
+            tank.turretAngle = unit.angle;
+            tank.desiredTurretAngle = unit.angle;
+        }
+
+        unit.vehicleId = tank.id;
+        unit.vehicleSeat = finalSeat;
+        if (finalSeat === 'driver') tank.driverId = unit.id;
+        else tank.gunnerId = unit.id;
+        unit.healTargetId = null;
+
+        const pos = seatWorldPos(tank, finalSeat);
+        unit.x = pos.x;
+        unit.y = pos.y;
+        unit.angle = finalSeat === 'driver' ? tank.angle : tank.turretAngle;
+        unit.weaponAngle = unit.angle;
+
+        spawnParticles(tank.x, tank.y, '#fbbf24', 8);
+        const seatName = finalSeat === 'driver' ? 'механик-водитель (гусеницы)' : 'наводчик (башня)';
+        showToast(`Юнит #${unit.id} сел в танк #${tank.id} — ${seatName}`);
+        updateStats();
+        return true;
+    }
+
+    function dismountCrew(unit, force = false) {
+        const tank = units.find(t => t.id === unit.vehicleId);
+        unit.vehicleId = null;
+        unit.vehicleSeat = null;
+        if (!tank) return;
+
+        if (tank.driverId === unit.id) tank.driverId = null;
+        if (tank.gunnerId === unit.id) tank.gunnerId = null;
+        if (getCrew(tank).length === 0) {
+            // Пустой танк снова нейтрален — в него может сесть юнит любой команды
+            tank.team = null;
+        }
+
+        if (!force) {
+            // Ищем свободную точку рядом с танком для высадки
+            const base = Math.atan2(unit.y - tank.y, unit.x - tank.x);
+            let placed = false;
+            for (const rOff of [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1, 2.8, -2.8]) {
+                for (const dist of [tank.radius + unit.radius + 8, tank.radius + unit.radius + 22, tank.radius + unit.radius + 40]) {
+                    const px = tank.x + Math.cos(base + rOff) * dist;
+                    const py = tank.y + Math.sin(base + rOff) * dist;
+                    if (!isPositionBlocked(px, py, unit.radius)) {
+                        unit.x = px;
+                        unit.y = py;
+                        placed = true;
+                        break;
+                    }
+                }
+                if (placed) break;
+            }
+            if (!placed) {
+                unit.x = Math.max(unit.radius, Math.min(width - unit.radius, tank.x + Math.cos(base) * (tank.radius + unit.radius + 8)));
+                unit.y = Math.max(unit.radius, Math.min(height - unit.radius, tank.y + Math.sin(base) * (tank.radius + unit.radius + 8)));
+            }
+        }
+        updateStats();
+    }
+
+    function destroyTank(tank) {
+        // Экипаж выбрасывается из уничтоженной машины
+        for (const member of getCrew(tank)) {
+            dismountCrew(member, true);
+            const ejectAngle = Math.random() * Math.PI * 2;
+            const ejectDist = tank.radius + member.radius + 6 + Math.random() * 14;
+            member.x = Math.max(member.radius, Math.min(width - member.radius, tank.x + Math.cos(ejectAngle) * ejectDist));
+            member.y = Math.max(member.radius, Math.min(height - member.radius, tank.y + Math.sin(ejectAngle) * ejectDist));
+        }
+        tank.driverId = null;
+        tank.gunnerId = null;
+
+        // Детонация боеукладки: большой взрыв, урон всем вокруг
+        explosions.push({ x: tank.x, y: tank.y, maxRadius: CONFIG.TANK_WRECK_RADIUS, life: 0.6, maxLife: 0.6 });
+        spawnParticles(tank.x, tank.y, '#fb923c', 30);
+        spawnParticles(tank.x, tank.y, '#fbbf24', 18);
+        spawnParticles(tank.x, tank.y, '#f8fafc', 14);
+
+        for (const u of units) {
+            if (!u.isAlive || u.id === tank.id) continue;
+            if (Math.hypot(u.x - tank.x, u.y - tank.y) <= CONFIG.TANK_WRECK_RADIUS) {
+                u.takeDamage(CONFIG.TANK_WRECK_DAMAGE);
+            }
+        }
+        for (const obs of obstacles) {
+            if (!obs.destructible) continue;
+            const d = Math.hypot(obs.x + obs.w / 2 - tank.x, obs.y + obs.h / 2 - tank.y) - Math.max(obs.w, obs.h) / 2;
+            if (d <= CONFIG.TANK_WRECK_RADIUS) {
+                damageObstacle(obs, CONFIG.TANK_WRECK_DAMAGE);
+            }
+        }
+        showToast(`💥 Танк #${tank.id} уничтожен!`);
+        updateStats();
+    }
+
+    // --- ИСПОЛНИТЕЛИ КОМАНД ЭКИПАЖА (перенаправление API сидящего юнита) ---
+    // Водитель (гусеницы): move/moveTo/turnTo двигают корпус танка
+    function vehicleCommand(unit, angle, speedFactor) {
+        const tank = units.find(t => t.id === unit.vehicleId);
+        if (!tank || !tank.isAlive || tank._movedThisTick) return;
+        tank._movedThisTick = true;
+        tank.moveAngle = normalizeAngle(angle);
+        tank.moveSpeedFactor = Math.max(0, Math.min(1, speedFactor));
+        tank.desiredBodyAngle = tank.moveAngle;
+    }
+
+    function vehicleTurn(unit, angle) {
+        const tank = units.find(t => t.id === unit.vehicleId);
+        if (!tank || !tank.isAlive) return;
+        tank.desiredBodyAngle = normalizeAngle(angle);
+    }
+
+    // Наводчик (башня): aimAt/shoot вращают башню на полные 360° (без лимита ±30°)
+    function vehicleAim(unit, angle) {
+        const tank = units.find(t => t.id === unit.vehicleId);
+        if (!tank || !tank.isAlive) return;
+        tank.desiredTurretAngle = normalizeAngle(angle);
+        tank._turretAimedThisTick = true;
+    }
+
+    function vehicleShoot(unit, angle = null) {
+        const tank = units.find(t => t.id === unit.vehicleId);
+        if (!tank || !tank.isAlive) return false;
+        if (angle !== null) vehicleAim(unit, angle);
+        if (tank.cooldown > 0) return false;
+        tank.cooldown = CONFIG.TANK_FIRE_COOLDOWN; // в 3 раза медленнее обычной стрельбы
+
+        const fireAngle = tank.turretAngle;
+        const muzzleDist = CONFIG.TANK_BARREL_LENGTH + 6;
+        const bx = tank.x + Math.cos(fireAngle) * muzzleDist;
+        const by = tank.y + Math.sin(fireAngle) * muzzleDist;
+        // Владелец ракеты — наводчик: ракета не бьёт по его команде
+        bullets.push(new Rocket(unit, bx, by, fireAngle));
+        spawnParticles(bx, by, '#fbbf24', 8);
+        return true;
+    }
+
+    // Физика машин: выполняется после команд экипажа, один раз за тик
+    function updateVehicles(dt) {
+        for (const tank of units) {
+            if (!isVehicle(tank) || !tank.isAlive) continue;
+
+            if (tank._movedThisTick) {
+                // Гусеницы: корпус поворачивается к заданному водителем направлению
+                tank.angle = rotateTowards(tank.angle, tank.desiredBodyAngle, CONFIG.TANK_TURN_SPEED * dt);
+                const diff = normalizeAngle(tank.moveAngle - tank.angle);
+                const align = Math.cos(diff);
+                let dirAngle = tank.angle;
+                let speedMul = align;
+                if (align < 0) {
+                    // Гусеничная машина умеет сдавать назад
+                    dirAngle = tank.angle + Math.PI;
+                    speedMul = -align * 0.65;
+                }
+                const step = tank.baseSpeed * tank.moveSpeedFactor * speedMul * dt;
+                if (step > 0.0001) {
+                    const nx = tank.x + Math.cos(dirAngle) * step;
+                    if (!isPositionBlocked(nx, tank.y, tank.radius)) tank.x = nx;
+                    const ny = tank.y + Math.sin(dirAngle) * step;
+                    if (!isPositionBlocked(tank.x, ny, tank.radius)) tank.y = ny;
+                    tank.trackPhase += step * 0.05;
+                }
+            } else {
+                // Команд не было — танк стоит (но может доворачивать корпус от turnTo)
+                tank.angle = rotateTowards(tank.angle, tank.desiredBodyAngle, CONFIG.TANK_TURN_SPEED * dt);
+            }
+
+            // Башня вращается независимо от корпуса, медленно:
+            // в 1.5 раза ниже скорости поворота обычного юнита
+            tank.turretAngle = rotateTowards(tank.turretAngle, tank.desiredTurretAngle, CONFIG.TANK_TURRET_TURN_SPEED * dt);
+
+            tank._movedThisTick = false;
+            tank._turretAimedThisTick = false;
+
+            // Экипаж едет вместе с машиной
+            for (const member of getCrew(tank)) {
+                const pos = seatWorldPos(tank, member.vehicleSeat);
+                member.x = pos.x;
+                member.y = pos.y;
+                member.angle = member.vehicleSeat === 'driver' ? tank.angle : tank.turretAngle;
+                member.weaponAngle = member.angle;
+            }
+        }
+    }
+
+    // Взрыв ракеты: −25 HP всем вражеским юнитам в радиусе
+    // (радиус взрыва в 2.5 раза больше радиуса обычного юнита)
+    function explodeRocket(x, y, team, directVictim = null) {
+        explosions.push({ x, y, maxRadius: CONFIG.ROCKET_EXPLOSION_RADIUS, life: 0.4, maxLife: 0.4 });
+        spawnParticles(x, y, '#fb923c', 16);
+        spawnParticles(x, y, '#fbbf24', 8);
+
+        for (const u of units) {
+            if (!u.isAlive || u === directVictim) continue;
+            if (u.vehicleId !== null) continue; // экипаж внутри защищён бронёй
+            if (u.team === team) continue;      // огонь по своим отсутствует
+            if (Math.hypot(u.x - x, u.y - y) <= CONFIG.ROCKET_EXPLOSION_RADIUS) {
+                u.takeDamage(CONFIG.ROCKET_SPLASH_DAMAGE);
+            }
+        }
+        for (const obs of obstacles) {
+            if (!obs.destructible) continue;
+            const d = Math.hypot(obs.x + obs.w / 2 - x, obs.y + obs.h / 2 - y) - Math.max(obs.w, obs.h) / 2;
+            if (d <= CONFIG.ROCKET_EXPLOSION_RADIUS) {
+                damageObstacle(obs, CONFIG.ROCKET_SPLASH_DAMAGE);
+            }
+        }
+    }
+
+    function freeSeatByUnit(unit) {
+        const tank = units.find(t => t.id === unit.vehicleId);
+        if (tank) {
+            if (tank.driverId === unit.id) tank.driverId = null;
+            if (tank.gunnerId === unit.id) tank.gunnerId = null;
+            if (getCrew(tank).length === 0) tank.team = null;
+        }
+        unit.vehicleId = null;
+        unit.vehicleSeat = null;
+    }
+
+    function cleanupVehicleRefs() {
+        for (const u of units) {
+            if (u.vehicleId === null) continue;
+            const tank = units.find(t => t.id === u.vehicleId);
+            if (!tank || !tank.isAlive) {
+                u.vehicleId = null;
+                u.vehicleSeat = null;
+            }
+        }
+    }
+
+    // Убирает погибших: танк при смерти взрывается и выбрасывает экипаж,
+    // у погибшего члена экипажа освобождается место
+    function removeDeadUnits() {
+        for (const u of units) {
+            if (!u.isAlive && isVehicle(u)) destroyTank(u);
+        }
+        const before = units.length;
+        units = units.filter(u => {
+            if (!u.isAlive) {
+                unitControllers.delete(u.id);
+                if (u.vehicleId !== null) freeSeatByUnit(u);
+                return false;
+            }
+            return true;
+        });
+        cleanupVehicleRefs();
+        return units.length !== before;
+    }
+
+    // --- ЕДИНСТВЕННЫЙ ИНТЕРФЕЙС УПРАВЛЕНИЯ ЮНИТОМ (API) ---
+    function createUnitApi(unit, dt) {
+        return {
+            arena: { width, height },
+            healRange: CONFIG.HEAL_RANGE,
+            visionRange: CONFIG.VISION_RANGE,
+            visionHalfAngle: CONFIG.VISION_HALF_ANGLE,
+            weaponMaxOffset: CONFIG.WEAPON_MAX_OFFSET,
+
+            // Движение и повороты
+            // (для сидящего в танке юнита команды перенаправляются на технику:
+            //  водитель управляет гусеницами, наводчик — башней)
+            turnTo(angle) {
+                if (unit.vehicleId !== null) {
+                    if (unit.vehicleSeat === 'driver') vehicleTurn(unit, angle);
+                    return;
+                }
+                setDesiredBodyAngle(unit, angle);
+            },
+            aimAt(angle) {
+                if (unit.vehicleId !== null) {
+                    // Башня танка вращается на полные 360° — только у наводчика
+                    if (unit.vehicleSeat === 'gunner') vehicleAim(unit, angle);
+                    return;
+                }
+                setDesiredWeaponAngle(unit, angle);
+            },
+            move(angle, speedFactor = 1) {
+                if (unit.vehicleId !== null) {
+                    // Гусеницы слушаются только водителя
+                    if (unit.vehicleSeat === 'driver') vehicleCommand(unit, angle, speedFactor);
+                    return;
+                }
+                moveUnit(unit, angle, speedFactor, dt);
+            },
+            moveTo(tx, ty, speedFactor = 1) {
+                const angle = Math.atan2(ty - unit.y, tx - unit.x);
+                if (unit.vehicleId !== null) {
+                    if (unit.vehicleSeat === 'driver') vehicleCommand(unit, angle, speedFactor);
+                    return;
+                }
+                moveUnit(unit, angle, speedFactor, dt);
+            },
+
+            // Действия
+            shoot(angle = null) {
+                if (unit.vehicleId !== null) {
+                    // Из танка стреляет только наводчик — ракетами из башни
+                    if (unit.vehicleSeat === 'gunner') return vehicleShoot(unit, angle);
+                    return false;
+                }
+                return unitShoot(unit, angle);
+            },
+            heal(targetUnit) {
+                return unitHeal(unit, targetUnit, dt);
+            },
+            stopHeal() {
+                unit.healTargetId = null;
+            },
+
+            // Препятствия и навигация
+            getObstacles() {
+                return obstacles.map(o => ({ ...o }));
+            },
+            getVisibleObstacles() {
+                return obstacles.filter(o => checkUnitCanSeeObstacle(unit, o)).map(o => ({ ...o }));
+            },
+            isBlockedAhead(angle = unit.angle, dist = 30) {
+                const checkX = unit.x + Math.cos(angle) * dist;
+                const checkY = unit.y + Math.sin(angle) * dist;
+                return isPositionBlocked(checkX, checkY, unit.radius);
+            },
+
+            // Зрение (треугольник видимости)
+            // Экипаж внутри техники снаружи не виден и не может быть целью
+            canSee(target) {
+                if (target && target.vehicleId !== null && target.vehicleId !== unit.vehicleId) return false;
+                return checkUnitCanSee(unit, target);
+            },
+            getVisibleUnits() {
+                return units.filter(u => u.isAlive && u.id !== unit.id
+                    && (u.vehicleId === null || u.vehicleId === unit.vehicleId)
+                    && checkUnitCanSee(unit, u));
+            },
+            getVisibleEnemies() {
+                return units.filter(u => u.isAlive && u.team !== unit.team
+                    && (u.vehicleId === null || u.vehicleId === unit.vehicleId)
+                    && checkUnitCanSee(unit, u));
+            },
+            getVisibleAllies() {
+                return units.filter(u => u.isAlive && u.team === unit.team && u.id !== unit.id
+                    && (u.vehicleId === null || u.vehicleId === unit.vehicleId)
+                    && checkUnitCanSee(unit, u));
+            },
+            getNearestVisibleEnemy() {
+                let nearest = null;
+                let minDist = Infinity;
+                for (const u of units) {
+                    if (u.isAlive && u.team !== unit.team && u.vehicleId === null && checkUnitCanSee(unit, u)) {
+                        const d = Math.hypot(u.x - unit.x, u.y - unit.y);
+                        if (d < minDist) {
+                            minDist = d;
+                            nearest = u;
+                        }
+                    }
+                }
+                return nearest;
+            },
+
+            // --- Танки (боевая техника) ---
+            // Танк не имеет своего ИИ: getVehicles/getNearestVehicle/enterVehicle/exitVehicle
+            getVehicles() {
+                return units.filter(u => isVehicle(u) && u.isAlive).map(t => ({
+                    id: t.id, x: t.x, y: t.y, radius: t.radius,
+                    hp: t.hp, maxHp: t.maxHp, team: t.team,
+                    driverId: t.driverId, gunnerId: t.gunnerId,
+                    hullAngle: t.angle, turretAngle: t.turretAngle
+                }));
+            },
+            // Ближайший танк, в который этот юнит может сесть прямо сейчас
+            // (пустой — для любой команды; с экипажом — только для союзников)
+            getNearestVehicle(maxDist = Infinity) {
+                let nearest = null;
+                let minD = maxDist;
+                for (const t of units) {
+                    if (!isVehicle(t) || !t.isAlive) continue;
+                    if (!canOccupySeatRules(unit, t)) continue;
+                    const d = Math.hypot(t.x - unit.x, t.y - unit.y);
+                    if (d <= minD) {
+                        minD = d;
+                        nearest = t;
+                    }
+                }
+                if (!nearest) return null;
+                return {
+                    id: nearest.id, x: nearest.x, y: nearest.y, radius: nearest.radius,
+                    hp: nearest.hp, maxHp: nearest.maxHp, team: nearest.team,
+                    driverId: nearest.driverId, gunnerId: nearest.gunnerId,
+                    hullAngle: nearest.angle, turretAngle: nearest.turretAngle
+                };
+            },
+            // Посадка: seat = 'driver' (гусеницы) или 'gunner' (башня);
+            // если не указано — первое свободное место. Юнит должен стоять рядом с танком.
+            enterVehicle(vehicle, seat = null) {
+                if (unit.vehicleId !== null) return false;
+                const id = (vehicle && vehicle.id !== undefined) ? vehicle.id : vehicle;
+                const tank = units.find(t => t.id === id);
+                return boardVehicle(unit, tank, seat);
+            },
+            exitVehicle() {
+                if (unit.vehicleId === null) return false;
+                dismountCrew(unit);
+                return true;
+            },
+
+            // Общие списки объектов
+            getAllUnits() {
+                return units.filter(u => u.isAlive);
+            },
+            getEnemies() {
+                return units.filter(u => u.isAlive && u.team !== unit.team);
+            },
+            getAllies() {
+                return units.filter(u => u.isAlive && u.team === unit.team && u.id !== unit.id);
+            },
+            getNearestEnemy() {
+                let nearest = null;
+                let minDist = Infinity;
+                for (const u of units) {
+                    if (u.isAlive && u.team !== unit.team) {
+                        const d = Math.hypot(u.x - unit.x, u.y - unit.y);
+                        if (d < minDist) {
+                            minDist = d;
+                            nearest = u;
+                        }
+                    }
+                }
+                return nearest;
+            },
+
+            // Геометрия
+            distanceTo(target) {
+                if (!target) return Infinity;
+                return Math.hypot(target.x - unit.x, target.y - unit.y);
+            },
+            angleTo(target) {
+                if (!target) return unit.angle;
+                return Math.atan2(target.y - unit.y, target.x - unit.x);
+            }
+        };
+    }
+
+    // --- ОСНОВНОЙ ИГРОВОЙ ЦИКЛ ---
+    function update(dt) {
+        // 1. Обновление движущихся препятствий (если заданы vx, vy через MapAPI)
+        let obstaclesMoved = false;
+        for (const obs of obstacles) {
+            obs.hitFlash = Math.max(0, obs.hitFlash - dt);
+            if (obs.vx !== 0 || obs.vy !== 0) {
+                obs.x += obs.vx * dt;
+                obs.y += obs.vy * dt;
+                if (obs.x < 20) { obs.x = 20; obs.vx = Math.abs(obs.vx); }
+                if (obs.x + obs.w > width - 20) { obs.x = width - 20 - obs.w; obs.vx = -Math.abs(obs.vx); }
+                if (obs.y < 20) { obs.y = 20; obs.vy = Math.abs(obs.vy); }
+                if (obs.y + obs.h > height - 20) { obs.y = height - 20 - obs.h; obs.vy = -Math.abs(obs.vy); }
+                obstaclesMoved = true;
+            }
+        }
+        if (obstaclesMoved) {
+            pushUnitsOutOfObstacles();
+        }
+
+        // 2. Выполнение API-контроллеров для каждого юнита
+        // (у танка своего ИИ нет — скрипты за него выполняют сидящие внутри юниты)
+        syncCrewFromVehicle();
+
+        for (const unit of units) {
+            if (!unit.isAlive) continue;
+
+            unit.cooldown = Math.max(0, unit.cooldown - dt);
+            unit.hitFlash = Math.max(0, unit.hitFlash - dt);
+            unit._movedThisTick = false;
+            unit._healedThisTick = false;
+            unit._weaponAimedThisTick = false;
+            unit._bodyTurnedThisTick = false;
+            unit.healTargetId = null;
+
+            // Танк сам по себе не имеет интеллекта — контроллер для него не запускается
+            if (isVehicle(unit)) continue;
+
+            const api = createUnitApi(unit, dt);
+
+            const controller = unitControllers.get(unit.id)
+                || teamControllers[unit.team]
+                || defaultRandomApiController;
+
+            try {
+                controller(unit, api);
+            } catch (err) {
+                if (unitControllers.has(unit.id)) {
+                    unitControllers.delete(unit.id);
+                } else {
+                    teamControllers[unit.team] = null;
+                }
+                apiError.style.display = 'block';
+                apiError.textContent = `Ошибка выполнения API (${unit.team} #${unit.id}): ${err.message}`;
+            }
+
+            // Экипаж внутри техники не вращается сам — его ориентация следует за машиной
+            if (unit.vehicleId === null) {
+                applyRotations(unit, dt);
+            }
+        }
+
+        // 2.5. Физика боевых машин: гусеницы, башня, позиции экипажа
+        updateVehicles(dt);
+
+        // 3. Расталкивание юнитов
+        // (экипаж внутри техники не участвует; танк тяжёлый — он не сдвигается, а выталкивает пеших)
+        for (let i = 0; i < units.length; i++) {
+            const a = units[i];
+            if (!a.isAlive || a.vehicleId !== null) continue;
+            for (let j = i + 1; j < units.length; j++) {
+                const b = units[j];
+                if (!b.isAlive || b.vehicleId !== null) continue;
+                const dx = b.x - a.x;
+                const dy = b.y - a.y;
+                const dist = Math.hypot(dx, dy);
+                const minDist = a.radius + b.radius;
+                if (dist > 0 && dist < minDist) {
+                    const overlap = minDist - dist;
+                    const nx = dx / dist;
+                    const ny = dy / dist;
+                    const aIsTank = isVehicle(a);
+                    const bIsTank = isVehicle(b);
+                    const aShare = (aIsTank && !bIsTank) ? 0 : (bIsTank && !aIsTank ? overlap : overlap * 0.5);
+                    const bShare = (bIsTank && !aIsTank) ? 0 : (aIsTank && !bIsTank ? overlap : overlap * 0.5);
+                    if (aShare > 0 && !isPositionBlocked(a.x - nx * aShare, a.y - ny * aShare, a.radius)) {
+                        a.x -= nx * aShare;
+                        a.y -= ny * aShare;
+                    }
+                    if (bShare > 0 && !isPositionBlocked(b.x + nx * bShare, b.y + ny * bShare, b.radius)) {
+                        b.x += nx * bShare;
+                        b.y += ny * bShare;
+                    }
+                }
+            }
+        }
+
+        // 4. Обновление пуль и ракет, попадания в препятствия/юнитов
+        // Ракета летит прямо, пока не достигнет юнита или препятствия, затем взрывается:
+        // прямой удар −100 HP, урон по радиусу взрыва −25 HP
+        for (const b of bullets) {
+            if (!b.alive) continue;
+            b.x += b.vx * dt;
+            b.y += b.vy * dt;
+
+            // Дымный след ракеты
+            if (b.isRocket) {
+                b.trailTimer -= dt;
+                if (b.trailTimer <= 0) {
+                    b.trailTimer = 0.02;
+                    particles.push({
+                        x: b.x, y: b.y,
+                        vx: (Math.random() - 0.5) * 20,
+                        vy: (Math.random() - 0.5) * 20,
+                        life: 0.28 + Math.random() * 0.2,
+                        maxLife: 0.48,
+                        color: 'rgba(148, 163, 184, 0.8)'
+                    });
+                }
+            }
+
+            if (b.x < 0 || b.x > width || b.y < 0 || b.y > height) {
+                b.alive = false;
+                continue;
+            }
+
+            let hitObstacle = null;
+            for (const obs of obstacles) {
+                if (b.x >= obs.x && b.x <= obs.x + obs.w && b.y >= obs.y && b.y <= obs.y + obs.h) {
+                    hitObstacle = obs;
+                    break;
+                }
+            }
+            if (hitObstacle) {
+                b.alive = false;
+                if (b.isRocket) {
+                    // Ракета достигла препятствия — взрыв
+                    if (hitObstacle.destructible) {
+                        damageObstacle(hitObstacle, CONFIG.ROCKET_DIRECT_DAMAGE);
+                    }
+                    explodeRocket(b.x, b.y, b.team, null);
+                } else if (hitObstacle.destructible) {
+                    damageObstacle(hitObstacle, CONFIG.BULLET_DAMAGE);
+                    spawnParticles(b.x, b.y, '#fbbf24', 4);
+                } else {
+                    spawnParticles(b.x, b.y, '#94a3b8', 3);
+                }
+                continue;
+            }
+
+            for (const unit of units) {
+                if (!unit.isAlive || unit.team === b.team) continue;
+                if (unit.vehicleId !== null) continue; // экипаж внутри техники защищён бронёй
+                const dist = Math.hypot(unit.x - b.x, unit.y - b.y);
+                if (dist <= unit.radius + b.radius) {
+                    b.alive = false;
+                    if (b.isRocket) {
+                        // Прямое столкновение со снарядом: −100 HP, затем взрыв (−25 HP по радиусу)
+                        unit.takeDamage(CONFIG.ROCKET_DIRECT_DAMAGE);
+                        explodeRocket(b.x, b.y, b.team, unit);
+                    } else {
+                        unit.takeDamage(CONFIG.BULLET_DAMAGE);
+                    }
+                    break;
+                }
+            }
+        }
+
+        // Уборка погибших: танк взрывается и выбрасывает экипаж, места освобождаются
+        const died = removeDeadUnits();
+        bullets = bullets.filter(b => b.alive);
+
+        if (died) {
+            updateStats();
+        }
+
+        for (const p of particles) {
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.life -= dt;
+        }
+        particles = particles.filter(p => p.life > 0);
+
+        for (const ex of explosions) {
+            ex.life -= dt;
+        }
+        explosions = explosions.filter(ex => ex.life > 0);
+
+        updateInspector();
+    }
+
+    // --- ОТРИСОВКА ---
+    function drawBackground() {
+        // Область за пределами поля
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.fillStyle = '#04070d';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Дальше всё рисуется в координатах поля
+        ctx.setTransform(view.scale, 0, 0, view.scale, -view.x * view.scale, -view.y * view.scale);
+        ctx.fillStyle = mapTheme.bgColor;
+        ctx.fillRect(0, 0, width, height);
+
+        // Сетка карты
+        ctx.strokeStyle = mapTheme.gridColor;
+        ctx.lineWidth = 1;
+        const gridStep = 80;
+        ctx.beginPath();
+        for (let x = 0; x <= width; x += gridStep) {
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, height);
+        }
+        for (let y = 0; y <= height; y += gridStep) {
+            ctx.moveTo(0, y);
+            ctx.lineTo(width, y);
+        }
+        ctx.stroke();
+
+        // Узловые точки
+        ctx.fillStyle = mapTheme.dotColor;
+        for (let x = gridStep; x < width; x += gridStep) {
+            for (let y = gridStep; y < height; y += gridStep) {
+                ctx.fillRect(x - 1, y - 1, 2, 2);
+            }
+        }
+
+        // Граница поля
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 2 / view.scale;
+        ctx.strokeRect(0, 0, width, height);
+    }
+
+    function drawVisionCone(u, isSelected) {
+        const raysCount = 24;
+        const startAngle = u.angle - CONFIG.VISION_HALF_ANGLE;
+        const step = (CONFIG.VISION_HALF_ANGLE * 2) / raysCount;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(u.x, u.y);
+
+        for (let i = 0; i <= raysCount; i++) {
+            const a = startAngle + step * i;
+            const hit = castVisionRay(u.x, u.y, a, CONFIG.VISION_RANGE);
+            ctx.lineTo(hit.x, hit.y);
+        }
+
+        ctx.closePath();
+
+        if (isSelected) {
+            ctx.fillStyle = u.team === 'blue'
+                ? 'rgba(59, 130, 246, 0.22)'
+                : 'rgba(239, 68, 68, 0.22)';
+            ctx.strokeStyle = u.team === 'blue'
+                ? 'rgba(96, 165, 250, 0.55)'
+                : 'rgba(248, 113, 113, 0.55)';
+            ctx.lineWidth = 1.5;
+            ctx.fill();
+            ctx.stroke();
+        } else {
+            ctx.fillStyle = u.team === 'blue'
+                ? 'rgba(59, 130, 246, 0.065)'
+                : 'rgba(239, 68, 68, 0.065)';
+            ctx.fill();
+        }
+
+        if (isSelected && u.role === 'infantry') {
+            ctx.beginPath();
+            ctx.moveTo(u.x, u.y);
+            ctx.arc(u.x, u.y, 68, u.angle - CONFIG.WEAPON_MAX_OFFSET, u.angle + CONFIG.WEAPON_MAX_OFFSET);
+            ctx.closePath();
+            ctx.fillStyle = 'rgba(251, 191, 36, 0.16)';
+            ctx.strokeStyle = 'rgba(251, 191, 36, 0.5)';
+            ctx.lineWidth = 1;
+            ctx.fill();
+            ctx.stroke();
+        }
+
+        ctx.restore();
+    }
+
+    function drawObstacles() {
+        for (const obs of obstacles) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.roundRect(obs.x, obs.y, obs.w, obs.h, 5);
+
+            if (obs.hitFlash > 0) {
+                ctx.fillStyle = '#ffffff';
+                ctx.strokeStyle = '#fbbf24';
+            } else if (obs.type === 'glass') {
+                ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+                ctx.strokeStyle = '#38bdf8';
+            } else if (obs.type === 'destructible') {
+                ctx.fillStyle = '#451a03';
+                ctx.strokeStyle = '#d97706';
+            } else if (obs.type === 'bunker') {
+                ctx.fillStyle = '#27272a';
+                ctx.strokeStyle = '#a1a1aa';
+            } else {
+                ctx.fillStyle = '#1e293b';
+                ctx.strokeStyle = '#475569';
+            }
+
+            ctx.lineWidth = obs.id === selectedObstacleId ? 3 : 2;
+            ctx.fill();
+            ctx.stroke();
+
+            // Штриховка для разрушаемых баррикад
+            if (obs.destructible && obs.hitFlash <= 0) {
+                ctx.strokeStyle = obs.type === 'bunker' ? 'rgba(161, 161, 170, 0.25)' : 'rgba(245, 158, 11, 0.28)';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(obs.x + 4, obs.y + 4);
+                ctx.lineTo(obs.x + obs.w - 4, obs.y + obs.h - 4);
+                ctx.moveTo(obs.x + obs.w - 4, obs.y + 4);
+                ctx.lineTo(obs.x + 4, obs.y + obs.h - 4);
+                ctx.stroke();
+
+                // Полоска HP препятствия
+                const hpRatio = obs.hp / obs.maxHp;
+                const barW = Math.min(44, obs.w - 6);
+                if (barW > 10) {
+                    const bx = obs.x + (obs.w - barW) / 2;
+                    const by = obs.y + obs.h / 2 - 2;
+                    ctx.fillStyle = 'rgba(0,0,0,0.75)';
+                    ctx.fillRect(bx, by, barW, 4);
+                    ctx.fillStyle = '#f59e0b';
+                    ctx.fillRect(bx, by, barW * hpRatio, 4);
+                }
+            }
+
+            // Выделение выбранного препятствия
+            if (obs.id === selectedObstacleId) {
+                ctx.strokeStyle = '#fbbf24';
+                ctx.setLineDash([5, 3]);
+                ctx.strokeRect(obs.x - 3, obs.y - 3, obs.w + 6, obs.h + 6);
+                ctx.setLineDash([]);
+            }
+
+            ctx.restore();
+        }
+
+        // Предпросмотр рисуемой стены мышью
+        if (dragWall) {
+            const x = Math.min(dragWall.x1, dragWall.x2);
+            const y = Math.min(dragWall.y1, dragWall.y2);
+            const w = Math.max(12, Math.abs(dragWall.x2 - dragWall.x1));
+            const h = Math.max(12, Math.abs(dragWall.y2 - dragWall.y1));
+
+            ctx.save();
+            ctx.fillStyle = 'rgba(139, 92, 246, 0.25)';
+            ctx.strokeStyle = '#a78bfa';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([6, 4]);
+            ctx.fillRect(x, y, w, h);
+            ctx.strokeRect(x, y, w, h);
+            ctx.restore();
+        }
+    }
+
+    function draw() {
+        drawBackground();
+
+        if (showFovCones) {
+            for (const u of units) {
+                drawVisionCone(u, u.id === selectedUnitId);
+            }
+        } else if (selectedUnitId) {
+            const sel = units.find(u => u.id === selectedUnitId);
+            if (sel) drawVisionCone(sel, true);
+        }
+
+        drawObstacles();
+
+        const now = performance.now();
+        for (const u of units) {
+            if (u.role === 'medic' && u.healTargetId !== null) {
+                const target = units.find(t => t.id === u.healTargetId && t.isAlive);
+                if (target) {
+                    ctx.save();
+                    ctx.strokeStyle = 'rgba(16, 185, 129, 0.28)';
+                    ctx.lineWidth = 9;
+                    ctx.lineCap = 'round';
+                    ctx.beginPath();
+                    ctx.moveTo(u.x, u.y);
+                    ctx.lineTo(target.x, target.y);
+                    ctx.stroke();
+
+                    ctx.strokeStyle = '#34d399';
+                    ctx.lineWidth = 3;
+                    ctx.setLineDash([8, 6]);
+                    ctx.lineDashOffset = -(now / 35) % 14;
+                    ctx.beginPath();
+                    ctx.moveTo(u.x, u.y);
+                    ctx.lineTo(target.x, target.y);
+                    ctx.stroke();
+
+                    ctx.setLineDash([]);
+                    ctx.strokeStyle = 'rgba(52, 211, 153, 0.65)';
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.arc(target.x, target.y, target.radius + 4, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            }
+        }
+
+        for (const b of bullets) {
+            ctx.fillStyle = b.team === 'blue' ? '#93c5fd' : '#fca5a5';
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        const selectedUnit = selectedUnitId ? units.find(u => u.id === selectedUnitId) : null;
+
+        for (const u of units) {
+            ctx.save();
+            ctx.translate(u.x, u.y);
+
+            if (u.id === selectedUnitId) {
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(0, 0, u.radius + 6, 0, Math.PI * 2);
+                ctx.stroke();
+            } else if (selectedUnit && checkUnitCanSee(selectedUnit, u)) {
+                ctx.strokeStyle = u.team === selectedUnit.team ? '#34d399' : '#f43f5e';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([4, 3]);
+                ctx.beginPath();
+                ctx.arc(0, 0, u.radius + 5, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            ctx.save();
+            ctx.rotate(u.angle);
+            ctx.fillStyle = '#fbbf24';
+            ctx.beginPath();
+            ctx.arc(u.radius, 0, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            ctx.save();
+            ctx.rotate(u.weaponAngle);
+            if (u.role === 'infantry') {
+                ctx.fillStyle = '#e2e8f0';
+                ctx.fillRect(4, -2.5, u.radius + 7, 5);
+            } else {
+                ctx.fillStyle = '#34d399';
+                ctx.fillRect(6, -3, u.radius + 1, 6);
+            }
+            ctx.restore();
+
+            if (u.hitFlash > 0) {
+                ctx.fillStyle = '#ffffff';
+            } else {
+                ctx.fillStyle = u.team === 'blue' ? '#2563eb' : '#dc2626';
+            }
+            ctx.strokeStyle = u.role === 'medic'
+                ? '#34d399'
+                : (u.team === 'blue' ? '#93c5fd' : '#fca5a5');
+            ctx.lineWidth = u.role === 'medic' ? 2.5 : 2;
+            ctx.beginPath();
+            ctx.arc(0, 0, u.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            if (u.role === 'medic') {
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(-2, -6.5, 4, 13);
+                ctx.fillRect(-6.5, -2, 13, 4);
+            }
+
+            if (teamControllers[u.team] || unitControllers.has(u.id)) {
+                ctx.fillStyle = '#fbbf24';
+                ctx.beginPath();
+                ctx.arc(0, 0, 2.8, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            const barW = u.role === 'medic' ? 24 : 30;
+            const barH = 4;
+            const hpRatio = u.hp / u.maxHp;
+
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+            ctx.fillRect(-barW / 2, -u.radius - 11, barW, barH);
+
+            ctx.fillStyle = hpRatio > 0.5 ? '#10b981' : (hpRatio > 0.25 ? '#f59e0b' : '#ef4444');
+            ctx.fillRect(-barW / 2, -u.radius - 11, barW * hpRatio, barH);
+
+            ctx.restore();
+        }
+
+        for (const p of particles) {
+            ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+    }
+
+    function gameLoop(timestamp) {
+        if (!lastTime) lastTime = timestamp;
+        const rawDt = Math.min(0.05, (timestamp - lastTime) / 1000);
+        lastTime = timestamp;
+
+        if (!isPaused) {
+            update(rawDt * timeScale);
+        }
+        draw();
+        pythonBridge.sendState(timestamp);
+
+        requestAnimationFrame(gameLoop);
+    }
+
+    // --- UI И ИНСПЕКТОР ---
+    function updateStats() {
+        const blueInf = units.filter(u => u.team === 'blue' && u.role === 'infantry').length;
+        const blueMed = units.filter(u => u.team === 'blue' && u.role === 'medic').length;
+        const redInf = units.filter(u => u.team === 'red' && u.role === 'infantry').length;
+        const redMed = units.filter(u => u.team === 'red' && u.role === 'medic').length;
+
+        blueCountEl.textContent = blueInf;
+        blueMedicCountEl.textContent = blueMed;
+        redCountEl.textContent = redInf;
+        redMedicCountEl.textContent = redMed;
+    }
+
+    function updateInspector() {
+        if (selectedUnitId) {
+            const u = units.find(unit => unit.id === selectedUnitId);
+            if (!u) {
+                selectedUnitId = null;
+                inspectorEl.style.display = 'none';
+                return;
+            }
+
+            const hasCustom = unitControllers.has(u.id) || Boolean(teamControllers[u.team]);
+            const mode = hasCustom ? 'Пользовательский API' : 'Стандартный API (Рандом)';
+            const roleLabel = u.role === 'medic' ? '⚕️ Медик' : '🔫 Пехотинец';
+            const visibleCount = units.filter(other => other.isAlive && other.id !== u.id && checkUnitCanSee(u, other)).length;
+            const weaponOffsetDeg = Math.round((normalizeAngle(u.weaponAngle - u.angle) * 180) / Math.PI);
+
+            const extraInfo = u.role === 'medic'
+                ? `<br>Луч лечения: ${u.healTargetId ? `Боец #${u.healTargetId}` : 'не активен'}`
+                : `<br>Отклонение ствола: ${weaponOffsetDeg > 0 ? '+' + weaponOffsetDeg : weaponOffsetDeg}° (макс ±30°)`;
+
+            inspectorEl.style.display = 'block';
+            inspectorEl.innerHTML = `
+                <strong>${roleLabel} #${u.id}</strong> (${u.team === 'blue' ? 'Синие' : 'Красные'})<br>
+                HP: <strong>${Math.ceil(u.hp)} / ${u.maxHp}</strong> | Видит целей: <strong>${visibleCount}</strong><br>
+                Контроллер: ${mode}${extraInfo}
+            `;
+            return;
+        }
+
+        if (selectedObstacleId) {
+            const obs = obstacles.find(o => o.id === selectedObstacleId);
+            if (!obs) {
+                selectedObstacleId = null;
+                inspectorEl.style.display = 'none';
+                return;
+            }
+            const typeNames = {
+                wall: 'Бетонная стена',
+                destructible: 'Разрушаемая баррикада',
+                glass: 'Бронестекло (прозрачное)',
+                bunker: 'Укреплённый бункер'
+            };
+            const hpStr = obs.destructible ? `${Math.ceil(obs.hp)} / ${obs.maxHp}` : 'Неразрушимо';
+            inspectorEl.style.display = 'block';
+            inspectorEl.innerHTML = `
+                <strong>🧱 Препятствие #${obs.id}</strong> (${typeNames[obs.type] || obs.type})<br>
+                Прочность: <strong>${hpStr}</strong> | Обзор: ${obs.blocksVision ? 'Блокирует' : 'Прозрачно'}<br>
+                Размер: ${obs.w}×${obs.h} px (ПКМ в режиме стройки — удалить)
+            `;
+            return;
+        }
+
+        inspectorEl.style.display = 'none';
+    }
+
+    // --- ИНТЕРАКТИВНЫЕ СОБЫТИЯ ХОЛСТА (ВЫДЕЛЕНИЕ И РИСОВАНИЕ СТЕН) ---
+    function startPan(e) {
+        panDrag = { clientX: e.clientX, clientY: e.clientY, x: view.x, y: view.y };
+    }
+
+    canvas.addEventListener('mousedown', (e) => {
+        const { x, y } = screenToWorld(e);
+
+        // Средняя кнопка двигает камеру в любом режиме
+        if (e.button === 1) {
+            e.preventDefault();
+            startPan(e);
+            return;
+        }
+
+        if (buildMode) {
+            if (e.button === 2) {
+                // Правый клик удаляет препятствие под курсором
+                const idx = obstacles.findIndex(o => x >= o.x && x <= o.x + o.w && y >= o.y && y <= o.y + o.h);
+                if (idx !== -1) {
+                    const removed = obstacles.splice(idx, 1)[0];
+                    if (selectedObstacleId === removed.id) selectedObstacleId = null;
+                    showToast(`Препятствие #${removed.id} удалено`);
+                }
+                return;
+            }
+            if (e.button === 0) {
+                dragWall = { x1: x, y1: y, x2: x, y2: y };
+                return;
+            }
+        }
+
+        // Обычный режим: клик по бойцу или препятствию
+        let foundUnit = null;
+        for (const u of units) {
+            if (Math.hypot(u.x - x, u.y - y) <= u.radius + 8 / view.scale) {
+                foundUnit = u;
+                break;
+            }
+        }
+        if (foundUnit) {
+            selectedUnitId = foundUnit.id;
+            selectedObstacleId = null;
+            updateInspector();
+            return;
+        }
+
+        const foundObs = obstacles.find(o => x >= o.x && x <= o.x + o.w && y >= o.y && y <= o.y + o.h);
+        if (foundObs) {
+            selectedObstacleId = foundObs.id;
+            selectedUnitId = null;
+            updateInspector();
+            return;
+        }
+
+        selectedUnitId = null;
+        selectedObstacleId = null;
+        updateInspector();
+        if (e.button === 0) startPan(e);
+    });
+
+    window.addEventListener('mousemove', (e) => {
+        if (panDrag) {
+            view.x = panDrag.x - (e.clientX - panDrag.clientX) / view.scale;
+            view.y = panDrag.y - (e.clientY - panDrag.clientY) / view.scale;
+            updateView();
+            return;
+        }
+        if (!dragWall) return;
+        const p = screenToWorld(e);
+        dragWall.x2 = p.x;
+        dragWall.y2 = p.y;
+    });
+
+    canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const before = screenToWorld(e);
+        const maxScale = Math.max(4, fitScale());
+        view.scale = Math.min(maxScale, view.scale * Math.exp(-e.deltaY * 0.0015));
+        view.fit = false;
+        // Точка поля под курсором остаётся на месте
+        const after = screenToWorld(e);
+        view.x += before.x - after.x;
+        view.y += before.y - after.y;
+        updateView();
+    }, { passive: false });
+
+    window.addEventListener('mouseup', () => {
+        panDrag = null;
+        if (!dragWall) return;
+        // Стена не может выйти за границы поля
+        dragWall.x1 = Math.max(0, Math.min(width, dragWall.x1));
+        dragWall.x2 = Math.max(0, Math.min(width, dragWall.x2));
+        dragWall.y1 = Math.max(0, Math.min(height, dragWall.y1));
+        dragWall.y2 = Math.max(0, Math.min(height, dragWall.y2));
+        const x = Math.min(dragWall.x1, dragWall.x2);
+        const y = Math.min(dragWall.y1, dragWall.y2);
+        const w = Math.max(16, Math.abs(dragWall.x2 - dragWall.x1));
+        const h = Math.max(16, Math.abs(dragWall.y2 - dragWall.y1));
+        dragWall = null;
+
+        const obs = createObstacleObject({
+            x, y, w, h,
+            type: buildWallType.value
+        });
+        obstacles.push(obs);
+        pushUnitsOutOfObstacles();
+        showToast(`Добавлено препятствие #${obs.id}`);
+    });
+
+    canvas.addEventListener('contextmenu', (e) => {
+        if (buildMode) e.preventDefault();
+    });
+
+    // --- КНОПКИ ШАПКИ И ВКЛАДОК ---
+    btnPause.addEventListener('click', () => {
+        isPaused = !isPaused;
+        btnPause.textContent = isPaused ? '▶ Продолжить' : '⏸ Пауза';
+    });
+
+    btnReset.addEventListener('click', () => {
+        resetBattle(false);
+        showToast('Новый бой начат!');
+    });
+
+    btnToggleFov.addEventListener('click', () => {
+        showFovCones = !showFovCones;
+        btnToggleFov.classList.toggle('active-toggle', showFovCones);
+    });
+
+    btnAddBlue.addEventListener('click', () => {
+        spawnUnit('blue', 'infantry');
+        updateStats();
+    });
+
+    btnAddBlueMedic.addEventListener('click', () => {
+        spawnUnit('blue', 'medic');
+        updateStats();
+    });
+
+    btnAddRed.addEventListener('click', () => {
+        spawnUnit('red', 'infantry');
+        updateStats();
+    });
+
+    btnAddRedMedic.addEventListener('click', () => {
+        spawnUnit('red', 'medic');
+        updateStats();
+    });
+
+    btnToggleApi.addEventListener('click', () => {
+        apiPanel.classList.toggle('collapsed');
+    });
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            btn.classList.add('active');
+            document.getElementById(btn.dataset.tab).classList.add('active');
+        });
+    });
+
+    presetSelect.addEventListener('change', (e) => {
+        const val = e.target.value;
+        if (PRESETS[val]) {
+            apiEditor.value = PRESETS[val];
+        }
+    });
+
+    function compileUserFunction(codeStr) {
+        const factory = new Function(`
+            "use strict";
+            ${codeStr}
+            if (typeof update !== 'function') {
+                throw new Error('Не найдена функция update(unit, api)');
+            }
+            return update;
+        `);
+        return factory();
+    }
+
+    btnApplyScript.addEventListener('click', () => {
+        apiError.style.display = 'none';
+        try {
+            const fn = compileUserFunction(apiEditor.value);
+            const target = teamTarget.value;
+            if (target === 'all') {
+                teamControllers.blue = fn;
+                teamControllers.red = fn;
+            } else {
+                teamControllers[target] = fn;
+            }
+            showToast(`API скрипт применён (${target.toUpperCase()})`);
+        } catch (err) {
+            apiError.style.display = 'block';
+            apiError.textContent = `Синтаксическая ошибка: ${err.message}`;
+        }
+    });
+
+    btnClearScript.addEventListener('click', () => {
+        apiError.style.display = 'none';
+        const target = teamTarget.value;
+        if (target === 'all') {
+            teamControllers.blue = null;
+            teamControllers.red = null;
+        } else {
+            teamControllers[target] = null;
+        }
+        showToast(`Возвращён стандартный API-рандом (${target.toUpperCase()})`);
+    });
+
+    // --- КНОПКИ В АДМИН-ВКЛАДКЕ И РЕДАКТОРЕ КАРТЫ ---
+    btnFitView.addEventListener('click', () => {
+        view.fit = true;
+        updateView();
+    });
+
+    btnApplyArenaSize.addEventListener('click', () => {
+        try {
+            setArenaSize(arenaWidthInput.value, arenaHeightInput.value);
+            showToast(`Размер поля: ${width}×${height}`);
+        } catch (err) {
+            showToast(err.message);
+        }
+    });
+
+    document.querySelectorAll('.map-preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const mapKey = btn.dataset.map;
+            loadMapPreset(mapKey);
+            showToast(`Загружена карта: ${mapTheme.name}`);
+        });
+    });
+
+    btnToggleBuild.addEventListener('click', () => {
+        buildMode = !buildMode;
+        btnToggleBuild.classList.toggle('active-toggle', buildMode);
+        buildBannerEl.style.display = buildMode ? 'block' : 'none';
+        canvas.style.cursor = buildMode ? 'crosshair' : 'default';
+    });
+
+    btnRandomObstacles.addEventListener('click', () => {
+        generateRandomObstacles(3);
+        showToast('Добавлено 3 случайных препятствия');
+    });
+
+    btnClearObstacles.addEventListener('click', () => {
+        obstacles = [];
+        selectedObstacleId = null;
+        showToast('Все препятствия снесены');
+    });
+
+    timeScaleRange.addEventListener('input', (e) => {
+        timeScale = parseFloat(e.target.value);
+        timeScaleVal.textContent = `${timeScale.toFixed(1)}x`;
+    });
+
+    btnAdminHealAll.addEventListener('click', () => {
+        window.AdminAPI.healAll();
+    });
+
+    btnAdminSmite.addEventListener('click', () => {
+        window.AdminAPI.smiteRandomEnemy();
+    });
+
+    btnAdminNuke.addEventListener('click', () => {
+        window.AdminAPI.clearUnits();
+    });
+
+    btnAdminSquadBlue.addEventListener('click', () => {
+        window.AdminAPI.spawnSquad('blue', 4, 1);
+    });
+
+    btnAdminSquadRed.addEventListener('click', () => {
+        window.AdminAPI.spawnSquad('red', 4, 1);
+    });
+
+    btnRunAdminScript.addEventListener('click', () => {
+        adminError.style.display = 'none';
+        try {
+            const runner = new Function('MapAPI', 'AdminAPI', 'GameAPI', `
+                "use strict";
+                ${adminConsoleInput.value}
+            `);
+            runner(window.MapAPI, window.AdminAPI, window.GameAPI);
+            showToast('Админ-скрипт выполнен');
+        } catch (err) {
+            adminError.style.display = 'block';
+            adminError.textContent = `Ошибка выполнения: ${err.message}`;
+        }
+    });
+
+    // --- ПУБЛИЧНЫЕ API ДЛЯ КАРТЫ, ПРЕПЯТСТВИЙ И АДМИН-УПРАВЛЕНИЯ ---
+    window.MapAPI = {
+        get width() { return width; },
+        get height() { return height; },
+        get theme() { return { ...mapTheme }; },
+
+        setSize(newWidth, newHeight) {
+            return setArenaSize(newWidth, newHeight);
+        },
+
+        loadPreset(name) {
+            loadMapPreset(name);
+            return obstacles;
+        },
+        setTheme(bgColor, gridColor = mapTheme.gridColor, dotColor = mapTheme.dotColor, name = 'Пользовательская') {
+            mapTheme = { name, bgColor, gridColor, dotColor };
+            mapNameBadge.textContent = name;
+        },
+        getObstacles() {
+            return obstacles;
+        },
+        getObstacleById(id) {
+            return obstacles.find(o => o.id === id) || null;
+        },
+        addObstacle(opts) {
+            const obs = createObstacleObject(opts);
+            obstacles.push(obs);
+            pushUnitsOutOfObstacles();
+            return obs;
+        },
+        updateObstacle(id, props) {
+            const obs = obstacles.find(o => o.id === id);
+            if (!obs) return null;
+            if (props.x !== undefined) obs.x = props.x;
+            if (props.y !== undefined) obs.y = props.y;
+            if (props.w !== undefined) obs.w = Math.max(12, props.w);
+            if (props.h !== undefined) obs.h = Math.max(12, props.h);
+            if (props.vx !== undefined) obs.vx = props.vx;
+            if (props.vy !== undefined) obs.vy = props.vy;
+            if (props.type !== undefined) obs.type = props.type;
+            if (props.blocksVision !== undefined) obs.blocksVision = Boolean(props.blocksVision);
+            if (props.destructible !== undefined) obs.destructible = Boolean(props.destructible);
+            if (props.hp !== undefined) {
+                obs.hp = props.hp;
+                obs.maxHp = Math.max(obs.maxHp, props.hp);
+            }
+            pushUnitsOutOfObstacles();
+            return obs;
+        },
+        damageObstacle(id, dmg) {
+            const obs = obstacles.find(o => o.id === id);
+            if (obs) damageObstacle(obs, dmg);
+        },
+        removeObstacle(id) {
+            obstacles = obstacles.filter(o => o.id !== id);
+            if (selectedObstacleId === id) selectedObstacleId = null;
+        },
+        clearObstacles() {
+            obstacles = [];
+            selectedObstacleId = null;
+        },
+        generateRandom(count = 5) {
+            generateRandomObstacles(count);
+            return obstacles;
+        }
+    };
+
+    window.AdminAPI = {
+        pause() {
+            isPaused = true;
+            btnPause.textContent = '▶ Продолжить';
+        },
+        resume() {
+            isPaused = false;
+            btnPause.textContent = '⏸ Пауза';
+        },
+        setTimeScale(scale) {
+            timeScale = Math.max(0.1, Math.min(5.0, Number(scale) || 1.0));
+            timeScaleRange.value = Math.min(3.0, timeScale);
+            timeScaleVal.textContent = `${timeScale.toFixed(1)}x`;
+        },
+        spawn(team = 'blue', role = 'infantry', x = null, y = null) {
+            const u = spawnUnit(team, role, x, y);
+            updateStats();
+            return u;
+        },
+        spawnSquad(team = 'blue', infantryCount = 4, medicCount = 1, centerX = null, centerY = null) {
+            const created = [];
+            for (let i = 0; i < infantryCount; i++) {
+                const px = centerX !== null ? centerX + (Math.random() - 0.5) * 60 : null;
+                const py = centerY !== null ? centerY + (Math.random() - 0.5) * 60 : null;
+                created.push(spawnUnit(team, 'infantry', px, py));
+            }
+            for (let i = 0; i < medicCount; i++) {
+                const px = centerX !== null ? centerX + (Math.random() - 0.5) * 60 : null;
+                const py = centerY !== null ? centerY + (Math.random() - 0.5) * 60 : null;
+                created.push(spawnUnit(team, 'medic', px, py));
+            }
+            updateStats();
+            showToast(`Высажен отряд ${team.toUpperCase()} (${infantryCount} пех., ${medicCount} мед.)`);
+            return created;
+        },
+        getUnits(team = null) {
+            return team ? units.filter(u => u.team === team) : units;
+        },
+        getUnitById(id) {
+            return units.find(u => u.id === id) || null;
+        },
+        killUnit(id) {
+            const u = units.find(unit => unit.id === id);
+            if (u) {
+                u.takeDamage(u.hp + 999);
+                units = units.filter(unit => unit.isAlive);
+                unitControllers.delete(id);
+                updateStats();
+            }
+        },
+        damageUnit(id, dmg) {
+            const u = units.find(unit => unit.id === id);
+            if (u) {
+                u.takeDamage(dmg);
+                units = units.filter(unit => unit.isAlive);
+                updateStats();
+            }
+        },
+        healUnit(id, amount = 999) {
+            const u = units.find(unit => unit.id === id);
+            if (u) {
+                u.hp = Math.min(u.maxHp, u.hp + amount);
+                spawnParticles(u.x, u.y, '#34d399', 8);
+            }
+        },
+        healAll(team = null) {
+            for (const u of units) {
+                if (!team || u.team === team) {
+                    u.hp = u.maxHp;
+                    spawnParticles(u.x, u.y, '#34d399', 6);
+                }
+            }
+            showToast(team ? `Команда ${team.toUpperCase()} вылечена` : 'Все бойцы на поле вылечены');
+        },
+        teleportUnit(id, x, y) {
+            const u = units.find(unit => unit.id === id);
+            if (u) {
+                u.x = Math.max(u.radius, Math.min(width - u.radius, x));
+                u.y = Math.max(u.radius, Math.min(height - u.radius, y));
+                spawnParticles(u.x, u.y, '#a78bfa', 10);
+            }
+        },
+        setUnitStats(id, stats) {
+            const u = units.find(unit => unit.id === id);
+            if (!u) return null;
+            if (stats.maxHp !== undefined) u.maxHp = stats.maxHp;
+            if (stats.hp !== undefined) u.hp = Math.min(u.maxHp, stats.hp);
+            if (stats.speed !== undefined) u.customSpeed = stats.speed;
+            return u;
+        },
+        smiteRandomEnemy(targetTeam = null) {
+            const pool = targetTeam ? units.filter(u => u.team === targetTeam && u.isAlive) : units.filter(u => u.isAlive);
+            if (pool.length === 0) return null;
+            const victim = pool[Math.floor(Math.random() * pool.length)];
+            spawnParticles(victim.x, victim.y, '#facc15', 25);
+            victim.takeDamage(victim.hp + 999);
+            units = units.filter(u => u.isAlive);
+            unitControllers.delete(victim.id);
+            updateStats();
+            showToast(`⚡ Молния поразила бойца #${victim.id}`);
+            return victim;
+        },
+        clearUnits(team = null) {
+            if (!team) {
+                units = [];
+                bullets = [];
+                unitControllers.clear();
+            } else {
+                units = units.filter(u => u.team !== team);
+            }
+            updateStats();
+            showToast(team ? `Команда ${team.toUpperCase()} удалена` : 'Все бойцы удалены с поля');
+        },
+        setRules(newRules) {
+            if (newRules.bulletDamage !== undefined) CONFIG.BULLET_DAMAGE = newRules.bulletDamage;
+            if (newRules.fireCooldown !== undefined) CONFIG.FIRE_COOLDOWN = newRules.fireCooldown;
+            if (newRules.healRate !== undefined) CONFIG.HEAL_RATE = newRules.healRate;
+            if (newRules.healRange !== undefined) CONFIG.HEAL_RANGE = newRules.healRange;
+            if (newRules.visionRange !== undefined) CONFIG.VISION_RANGE = newRules.visionRange;
+            if (newRules.bodyTurnSpeed !== undefined) CONFIG.BODY_TURN_SPEED = newRules.bodyTurnSpeed;
+        },
+        setTeamAI(team, fn) {
+            if (team !== 'blue' && team !== 'red') {
+                throw new Error("Команда должна быть 'blue' или 'red'");
+            }
+            teamControllers[team] = fn;
+        },
+        setUnitAI(unitId, fn) {
+            if (typeof fn === 'function') {
+                unitControllers.set(unitId, fn);
+            } else {
+                unitControllers.delete(unitId);
+            }
+        },
+        resetBattle
+    };
+
+    // Обратная совместимость со старым объектом GameAPI
+    window.GameAPI = {
+        ...window.AdminAPI,
+        resetTeamAI(team) {
+            if (team === 'blue' || team === 'red') {
+                teamControllers[team] = null;
+            } else {
+                teamControllers.blue = null;
+                teamControllers.red = null;
+            }
+        },
+        reset: resetBattle
+    };
+
+    // --- МОСТ С PYTHON (WebSocket к neurobattle.py на этом же компьютере) ---
+    const pythonBridge = (() => {
+        const HELD = ['move', 'moveTo', 'turnTo', 'aimAt', 'shoot', 'heal', 'stopHeal']; // повторяются каждый тик
+        const ONCE = ['enterVehicle', 'exitVehicle'];                                   // выполняются один раз
+        const url = location.protocol === 'http:' ? `ws://${location.host}/` : 'ws://127.0.0.1:8765/';
+
+        let ws = null;
+        let enabled = false;
+        let retryTimer = null;
+        let teams = [];
+        let interval = 50;
+        let lastSent = 0;
+        let commandsBattle = 0;
+        let commands = new Map(); // id юнита -> [[метод, ...аргументы], ...]
+
+        function controller(unit, api) {
+            const list = commandsBattle === battleId ? commands.get(unit.id) : null;
+            if (!list) return;
+            for (const [method, ...args] of list) {
+                if (method === 'heal') api.heal(units.find(u => u.id === args[0]));
+                else api[method](...args);
+            }
+            commands.set(unit.id, list.filter(([method]) => !ONCE.includes(method)));
+        }
+
+        function setTeams(next) {
+            for (const team of ['blue', 'red']) {
+                if (next.includes(team)) teamControllers[team] = controller;
+                else if (teamControllers[team] === controller) teamControllers[team] = null;
+            }
+            teams = next;
+            commands = new Map();
+        }
+
+        function plain(v) {
+            if (v instanceof Unit) {
+                return {
+                    id: v.id, team: v.team, role: v.role, x: v.x, y: v.y, radius: v.radius,
+                    hp: v.hp, maxHp: v.maxHp, angle: v.angle, weaponAngle: v.weaponAngle,
+                    turretAngle: v.turretAngle, cooldown: v.cooldown, healTargetId: v.healTargetId,
+                    vehicleId: v.vehicleId, vehicleSeat: v.vehicleSeat,
+                    driverId: v.driverId, gunnerId: v.gunnerId
+                };
+            }
+            if (Array.isArray(v)) return v.map(plain);
+            return v === undefined ? null : v;
+        }
+
+        function send(msg) {
+            if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+        }
+
+        function sendState(now) {
+            if (!ws || ws.readyState !== WebSocket.OPEN || now - lastSent < interval - 2) return;
+            if (ws.bufferedAmount > 1000000) return;
+            lastSent = now;
+            send({
+                type: 'state',
+                battleId,
+                paused: isPaused,
+                arena: { width, height },
+                rules: { healRange: CONFIG.HEAL_RANGE, visionRange: CONFIG.VISION_RANGE, visionHalfAngle: CONFIG.VISION_HALF_ANGLE, weaponMaxOffset: CONFIG.WEAPON_MAX_OFFSET },
+                obstacles,
+                units: units.filter(u => u.isAlive).map(u => {
+                    const data = plain(u);
+                    if (teams.includes(u.team) && !isVehicle(u)) {
+                        const api = createUnitApi(u, 0);
+                        data.visibleUnits = api.getVisibleUnits().map(o => o.id);
+                        data.visibleObstacles = api.getVisibleObstacles().map(o => o.id);
+                    }
+                    return data;
+                })
+            });
+        }
+
+        function runCall(msg) {
+            try {
+                const target = { map: window.MapAPI, admin: window.AdminAPI }[msg.target];
+                if (!target || !Object.hasOwn(target, msg.method)) {
+                    throw new Error(`Нет метода ${msg.target}.${msg.method}`);
+                }
+                if (msg.method === 'setTeamAI' || msg.method === 'setUnitAI') {
+                    throw new Error(`${msg.method} недоступен из Python: передайте функцию в game.run()`);
+                }
+                const member = target[msg.method];
+                const value = typeof member === 'function' ? member.apply(target, msg.args) : member;
+                send({ type: 'result', id: msg.id, value: plain(value) });
+            } catch (err) {
+                send({ type: 'result', id: msg.id, error: err.message });
+            }
+        }
+
+        function onMessage(event) {
+            const msg = JSON.parse(event.data);
+            if (msg.type === 'call') {
+                runCall(msg);
+            } else if (msg.type === 'control') {
+                setTeams(msg.teams);
+                interval = 1000 / msg.hz;
+            } else if (msg.type === 'commands') {
+                commandsBattle = msg.battleId;
+                commands = new Map(Object.entries(msg.units).map(([id, list]) => [
+                    Number(id),
+                    list.filter(([method]) => HELD.includes(method) || ONCE.includes(method))
+                ]));
+            }
+        }
+
+        function showStatus() {
+            const connected = ws && ws.readyState === WebSocket.OPEN;
+            btnPython.textContent = !enabled ? '🐍 Python: выкл' : (connected ? '🐍 Python: подключён' : '🐍 Python: ожидание…');
+            btnPython.classList.toggle('active-toggle', Boolean(connected));
+        }
+
+        function connect() {
+            const socket = new WebSocket(url);
+            ws = socket;
+            socket.onopen = showStatus;
+            socket.onmessage = onMessage;
+            socket.onclose = () => {
+                if (ws !== socket) return;
+                ws = null;
+                setTeams([]);
+                if (enabled) retryTimer = setTimeout(connect, 1500);
+                showStatus();
+            };
+            showStatus();
+        }
+
+        function toggle() {
+            enabled = !enabled;
+            clearTimeout(retryTimer);
+            if (enabled) {
+                connect();
+            } else {
+                const socket = ws;
+                ws = null;
+                if (socket) socket.close();
+                setTeams([]);
+                showStatus();
+            }
+        }
+
+        btnPython.addEventListener('click', toggle);
+        // Страницу отдал сам Python — подключаемся сразу
+        if (location.protocol === 'http:' && new URLSearchParams(location.search).has('python')) toggle();
+
+        return { sendState };
+    })();
+
+    // Старт игры
+    resizeCanvas();
+    setArenaSize(width, height);
+    resetBattle(false);
+    requestAnimationFrame(gameLoop);
+})();
+</script>
+</body>
+</html>

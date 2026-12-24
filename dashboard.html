@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Обучение NeuroBattle</title>
+<style>
+:root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,.10);
+    --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --red: #ec4647;
+    --good: #0aac23; --warning: #fbb315;
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        color-scheme: dark;
+        --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c;
+        --grid: #303030; --axis: #474747; --border: rgba(255,255,255,.10);
+        --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --red: #eb6263;
+    }
+}
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 20px; }
+main { max-width: 1280px; margin: auto; display: grid; gap: 16px; }
+header { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; }
+h1 { font-size: 20px; }
+h2 { font-size: 14px; }
+.sub { color: var(--ink2); font-size: 12px; }
+.state { font-weight: 600; }
+.state i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: var(--axis); }
+.state.on i { background: var(--good); }
+.state.wait i { background: var(--warning); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.tile b { display: block; font-size: 26px; font-weight: 600; line-height: 1.25; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px; }
+.legend { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 6px; font-size: 12px; color: var(--ink2); min-height: 18px; }
+.legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+svg { display: block; width: 100%; height: 190px; margin-top: 6px; }
+svg text { fill: var(--ink2); font-size: 11px; font-variant-numeric: tabular-nums; }
+.scroll { overflow-x: auto; margin-top: 8px; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; white-space: nowrap; }
+th, td { padding: 5px 10px; text-align: right; border-bottom: 1px solid var(--grid); }
+th { color: var(--ink2); font-weight: 500; font-size: 12px; }
+th:first-child, td:first-child { text-align: left; }
+tbody tr:hover { background: var(--page); }
+.bar { display: inline-block; width: 70px; height: 8px; margin-right: 8px; text-align: left; vertical-align: middle; }
+.bar i { display: block; height: 100%; background: var(--s1); border-radius: 0 4px 4px 0; }
+button { font: inherit; font-weight: 600; color: #fff; background: #2370cd; border: 0; border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+button:disabled { opacity: .6; cursor: default; }
+summary { cursor: pointer; font-weight: 600; }
+#tip { position: fixed; pointer-events: none; display: none; background: var(--surface); border: 1px solid var(--axis); border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.18); z-index: 5; }
+#tip i { display: inline-block; width: 10px; height: 3px; margin-right: 6px; vertical-align: middle; }
+#empty { display: none; }
+</style>
+</head>
+<body>
+<main>
+    <header>
+        <h1>Обучение NeuroBattle</h1>
+        <span class="state" id="state"><i></i><span></span></span>
+        <span class="sub" id="about"></span>
+        <button id="watch" title="Бои подряд на последних сохранённых сетях">▶ Смотреть бой</button>
+        <span class="sub" id="watchNote"></span>
+    </header>
+    <div class="card" id="empty">Данных пока нет. Запустите обучение: <code>.venv\Scripts\python.exe train.py --resume</code></div>
+    <section class="tiles" id="tiles"></section>
+    <section class="charts" id="charts"></section>
+    <section class="card" id="mapsCard">
+        <h2>Карты</h2>
+        <div class="sub">Последние 400 боёв этого запуска. Когда время вышло, побеждает команда, у которой больше выживших; ничья — только при равенстве.</div>
+        <div class="scroll"><table id="maps"></table></div>
+    </section>
+    <section class="card" id="fightersCard">
+        <h2>Бойцы</h2>
+        <div class="sub">В среднем за один бой, по последним 100 боям. Чем больше номер, тем реже боец попадает в состав: численность случайная.</div>
+        <div class="scroll"><table id="fighters"></table></div>
+    </section>
+    <section class="card" id="kindsCard">
+        <h2>Рекомендации командира по видам</h2>
+        <div class="sub">Послушание — на сколько чаще рекомендацию выполняют, когда она дошла, чем когда не дошла. Около нуля — командира не слушают.</div>
+        <div class="scroll"><table id="kinds"></table></div>
+    </section>
+    <details class="card">
+        <summary>Последние обновления в таблице</summary>
+        <div class="scroll"><table id="log"></table></div>
+    </details>
+</main>
+<div id="tip"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const pct = v => `${Math.round(v * 100)}%`;
+const signed = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Math.round(v * 100))} п. п.`;
+const num = (v, d = 0) => v.toLocaleString('ru-RU', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+const CHARTS = [
+    { title: 'Исходы боёв', sub: 'доля в последних 100 боях; после роста поля счёт начинается заново', percent: true,
+      series: [['blue_win', 'победы синих', '--s1'], ['red_win', 'победы красных', '--red'], ['draw', 'ничьи', '--s3']] },
+    { title: 'Личная награда', sub: 'за урон и лечение, вся команда за минуту боя; среднее по 15 обновлениям', smooth: 15, digits: 1,
+      series: [['personal_reward', 'награда в минуту', '--s1']] },
+    { title: 'Ширина Арены', sub: 'растёт по мере успехов; у больших карт размер постоянный', step: true,
+      series: [['arena_width', 'ширина, px', '--s1']] },
+    { title: 'Слушают ли командира', sub: 'доля выполненных рекомендаций; послушание — это разрыв между линиями', percent: true, smooth: 5,
+      series: [['done', 'сообщение дошло', '--s1'], ['done_lost', 'сообщение не дошло', '--s2']] },
+    { title: 'Реакция на рекомендации', sub: 'доля среди дошедших', percent: true, smooth: 5,
+      series: [['послушался', 'послушался', '--s1'], ['отказался', 'отказался', '--s2'], ['совпало', 'совпало', '--s3'], ['проигнорировал', 'проигнорировал', '--s4']] },
+];
+
+function el(tag, attrs, text) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    if (text !== undefined) node.textContent = text;
+    return node;
+}
+
+function average(values, n) {
+    return values.map((_, i) => {
+        const part = values.slice(Math.max(0, i - n + 1), i + 1);
+        return part.reduce((a, b) => a + b, 0) / part.length;
+    });
+}
+
+function niceMax(v) {
+    const base = 10 ** Math.floor(Math.log10(v || 1));
+    return [1, 2, 4, 5, 10].map(k => k * base).find(x => x >= v);
+}
+
+for (const chart of CHARTS) {
+    chart.card = document.createElement('div');
+    chart.card.className = 'card';
+    const title = document.createElement('h2');
+    title.textContent = chart.title;
+    const sub = document.createElement('div');
+    sub.className = 'sub';
+    sub.textContent = chart.sub;
+    const legend = document.createElement('div');
+    legend.className = 'legend';
+    if (chart.series.length > 1) {
+        for (const [, name, color] of chart.series) {
+            const item = document.createElement('span');
+            const key = document.createElement('i');
+            key.style.background = `var(${color})`;
+            item.append(key, name);
+            legend.append(item);
+        }
+    }
+    chart.svg = el('svg', { role: 'img', 'aria-label': chart.title });
+    chart.card.append(title, sub, legend, chart.svg);
+    $('charts').append(chart.card);
+    chart.svg.addEventListener('mousemove', e => hover(chart, e));
+    chart.svg.addEventListener('mouseleave', () => { $('tip').style.display = 'none'; chart.cross?.remove(); });
+}
+
+function format(chart, v) {
+    return chart.percent ? pct(v) : num(v, chart.digits || 0);
+}
+
+function draw(chart, log) {
+    const W = chart.svg.clientWidth || 420, H = 190, L = 44, R = 52, T = 10, B = 24;
+    chart.svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    chart.svg.replaceChildren();
+    chart.log = log;
+    chart.lines = chart.series.map(([key]) => average(log.map(r => r[key]), chart.smooth || 1));
+    const top = chart.percent ? 1 : niceMax(Math.max(...chart.lines.flat()));
+    chart.x = i => L + (log.length > 1 ? i / (log.length - 1) : 1) * (W - L - R);
+    chart.y = v => T + (1 - v / top) * (H - T - B);
+    for (let k = 0; k <= 4; k++) {
+        const v = top * k / 4, y = chart.y(v);
+        chart.svg.append(el('line', { x1: L, x2: W - R, y1: y, y2: y, stroke: k ? 'var(--grid)' : 'var(--axis)' }),
+            el('text', { x: L - 6, y: y + 4, 'text-anchor': 'end' }, chart.percent ? pct(v) : num(v, top < 4 ? 2 : top < 40 ? 1 : 0)));
+    }
+    const ticks = Math.min(4, log.length - 1);
+    for (let k = 0; k <= ticks; k++) {
+        const i = Math.round((log.length - 1) * k / (ticks || 1));
+        chart.svg.append(el('text', { x: chart.x(i), y: H - 6, 'text-anchor': k ? 'middle' : 'start' },
+            (k ? '' : 'обновление ') + num(log[i].update)));
+    }
+    const ends = [];
+    chart.lines.forEach((values, s) => {
+        const color = `var(${chart.series[s][2]})`;
+        let path = '';
+        values.forEach((v, i) => {
+            if (i && chart.step) path += `L${chart.x(i)},${chart.y(values[i - 1])}`;
+            path += `${i ? 'L' : 'M'}${chart.x(i)},${chart.y(v)}`;
+        });
+        const last = values.at(-1);
+        chart.svg.append(el('path', { d: path, fill: 'none', stroke: color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }),
+            el('circle', { cx: chart.x(values.length - 1), cy: chart.y(last), r: 4, fill: color, stroke: 'var(--surface)', 'stroke-width': 2 }));
+        ends.push({ y: chart.y(last), text: format(chart, last) });
+    });
+    // Подписи концов: только те, что не налезают друг на друга; остальное — в подсказке
+    ends.sort((a, b) => a.y - b.y).reduce((prev, end) => {
+        if (end.y - prev < 13) return prev;
+        chart.svg.append(el('text', { x: W - R + 9, y: end.y + 4, style: 'fill: var(--ink)' }, end.text));
+        return end.y;
+    }, -99);
+}
+
+function hover(chart, e) {
+    if (!chart.log?.length) return;
+    const box = chart.svg.getBoundingClientRect();
+    const first = chart.x(0), last = chart.x(chart.log.length - 1);
+    const share = last > first ? (e.clientX - box.left - first) / (last - first) : 1;
+    const i = Math.max(0, Math.min(chart.log.length - 1, Math.round(share * (chart.log.length - 1))));
+    chart.cross?.remove();
+    chart.cross = el('g', {});
+    chart.cross.append(el('line', { x1: chart.x(i), x2: chart.x(i), y1: 10, y2: 166, stroke: 'var(--axis)' }));
+    const tip = $('tip');
+    tip.replaceChildren();
+    const head = document.createElement('div');
+    head.textContent = `Обновление ${num(chart.log[i].update)}, боёв ${num(chart.log[i].battles)}`;
+    head.className = 'sub';
+    tip.append(head);
+    chart.series.forEach(([, name, color], s) => {
+        const v = chart.lines[s][i];
+        chart.cross.append(el('circle', { cx: chart.x(i), cy: chart.y(v), r: 4, fill: `var(${color})`, stroke: 'var(--surface)', 'stroke-width': 2 }));
+        const row = document.createElement('div');
+        const key = document.createElement('i');
+        key.style.background = `var(${color})`;
+        const strong = document.createElement('b');
+        strong.textContent = format(chart, v);
+        row.append(key, strong, ` ${name}`);
+        tip.append(row);
+    });
+    chart.svg.append(chart.cross);
+    tip.style.display = 'block';
+    tip.style.left = `${Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8)}px`;
+    tip.style.top = `${Math.min(e.clientY + 14, innerHeight - tip.offsetHeight - 8)}px`;
+}
+
+function table(target, heads, rows) {
+    const thead = document.createElement('thead'), tbody = document.createElement('tbody'), hr = document.createElement('tr');
+    for (const h of heads) hr.append(Object.assign(document.createElement('th'), { textContent: h }));
+    thead.append(hr);
+    for (const row of rows) {
+        const tr = document.createElement('tr');
+        for (const cell of row) {
+            const td = document.createElement('td');
+            if (cell instanceof Node) td.append(cell); else td.textContent = cell;
+            tr.append(td);
+        }
+        tbody.append(tr);
+    }
+    target.replaceChildren(thead, tbody);
+}
+
+function bar(value, max, text) {
+    const wrap = document.createElement('span'), track = document.createElement('span'), fill = document.createElement('i');
+    track.className = 'bar';
+    fill.style.width = `${max ? value / max * 100 : 0}%`;
+    track.append(fill);
+    wrap.append(track, text);
+    return wrap;
+}
+
+function duration(sec) {
+    const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60);
+    return h ? `${h} ч ${m} мин` : m ? `${m} мин` : `${Math.floor(sec)} с`;
+}
+
+function fighterName(name) {
+    const [team, role, n] = name.split('_');
+    return `${{ blue: 'Синий', red: 'Красный' }[team]} ${{ infantry: 'пехотинец', medic: 'медик' }[role]} ${n}`;
+}
+
+const SCRIPTS = { tactic: 'Тактика с обзором', random: 'Чистый рандом', tank: 'Танковые экипажи' };
+
+function tile(label, value, note, color) {
+    const card = document.createElement('div');
+    card.className = 'card tile';
+    if (color) card.style.borderTop = `3px solid var(${color})`;
+    card.append(Object.assign(document.createElement('span'), { className: 'sub', textContent: label }),
+        Object.assign(document.createElement('b'), { textContent: value }),
+        Object.assign(document.createElement('span'), { className: 'sub', textContent: note }));
+    return card;
+}
+
+function render({ model, now, log, status: s }) {
+    const age = s ? now - s.time : Infinity;
+    const mode = !s || s.state === 'stopped' ? ['', 'Обучение остановлено'] : age < 60 ? ['on', 'Обучение идёт'] : ['wait', `Нет новостей ${duration(age)}: обучение прервано или компьютер спал`];
+    $('state').className = `state ${mode[0]}`;
+    $('state').lastChild.textContent = mode[1];
+    $('empty').style.display = log.length ? 'none' : 'block';
+    $('charts').style.display = log.length ? '' : 'none';
+    $('mapsCard').style.display = $('fightersCard').style.display = $('kindsCard').style.display = s ? '' : 'none';
+    const last = log.at(-1);
+    $('about').textContent = s ? `${model} · против: ${s.opponent ? `скрипт «${SCRIPTS[s.opponent]}»` : 'друг друга'} · боёв одновременно: ${s.games} · награды: урон ${s.rewards.damage}, лечение ${s.rewards.heal}, победа ${s.rewards.win}, выжившие ${s.rewards.survivors}` : model;
+
+    const tiles = [];
+    if (last) {
+        const update = s ? s.update : last.update;
+        const saved = s && s.state === 'stopped' ? update : Math.floor(update / 10) * 10;
+        tiles.push(tile('Итерация', num(update), `обновлений сетей; в просмотре боя — ${num(saved)}`));
+        const rate = team => s ? s.rates[team] : last[team === 'draw' ? 'draw' : `${team}_win`];
+        const count = s ? s.recent : 100;
+        const share = team => count ? pct(rate(team)) : '—';
+        const who = team => !s ? 'в последних 100 боях' : s.teams.includes(team) ? 'нейросети' : `скрипт «${SCRIPTS[s.opponent]}»`;
+        tiles.push(tile('Победы синих', share('blue'), who('blue'), '--s1'));
+        tiles.push(tile('Победы красных', share('red'), who('red'), '--red'));
+        tiles.push(tile('Ничьи', share('draw'), count ? `в последних ${count} боях` : 'поле выросло, счёт начат заново', '--s3'));
+        tiles.push(tile('Сыграно боёв', num(s ? s.battles : last.battles), 'за всё обучение'));
+    }
+    if (s) {
+        const time = s.time - s.started;
+        tiles.push(tile(s.state === 'stopped' ? 'Последний запуск' : 'Этот запуск', duration(time), `${num(s.battles_now)} боёв, ${num(s.battles_now / Math.max(time / 60, 0.1), 1)} в минуту`));
+        tiles.push(tile('Арена', `${s.arena[0]}×${s.arena[1]}`, s.level >= 1 ? 'полный размер' : `${pct(s.level)} роста; дальше — когда ${s.teams.length > 1 ? 'боёв без ничьей' : 'побед'} больше ${pct(s.grow_at)}`));
+        tiles.push(tile('Танки', s.tanks ? 'есть' : 'пока нет', s.tanks ? 'на Арене по 1 на сторону, на больших картах по 2' : `появятся на ${pct(s.tank_level)} роста поля`));
+        tiles.push(tile('Послушание', s.orders.orders ? signed(s.orders.obedience) : '—', `по последним ${num(s.orders.orders)} рекомендациям`));
+    }
+    $('tiles').replaceChildren(...tiles);
+
+    if (log.length) for (const chart of CHARTS) draw(chart, log);
+    if (s) {
+        const top = Math.max(...s.fighters.map(f => f.damage));
+        table($('fighters'), ['Боец', 'Боёв', 'Урон, HP', 'Убийств', 'Вылечил, HP', 'Выживает', 'Выполнил советов', 'Послушался', 'Отказался'],
+            s.fighters.map(f => [fighterName(f.name), num(f.battles), ...(f.battles ? [bar(f.damage, top, num(f.damage)), num(f.kills, 2), num(f.healed), pct(f.survived)] : ['—', '—', '—', '—']),
+                ...(f.orders ? [pct(f.done), pct(f['послушался']), pct(f['отказался'])] : ['—', '—', '—'])]));
+        $('mapsCard').style.display = s.maps ? '' : 'none'; // у старых запусков этих данных нет
+        if (s.maps) table($('maps'), ['Карта', 'Боёв', 'Победы синих', 'Победы красных', 'Ничьи'],
+            s.maps.map(m => [m.name, num(m.battles), ...(m.battles ? [pct(m.blue), pct(m.red), pct(m.draw)] : ['—', '—', '—'])]));
+        table($('kinds'), ['Рекомендация', 'Отправлено', 'Выполнено, если дошла', 'Если не дошла', 'Послушание', 'Отказался'],
+            s.kinds.map(k => [k.name, num(k.orders), ...(k.orders ? [pct(k.done), pct(k.done_lost), signed(k.obedience), pct(k['отказался'])] : ['—', '—', '—', '—'])]));
+    }
+    table($('log'), ['Обновление', 'Боёв', 'Поле', 'Синие', 'Красные', 'Ничьи', 'Награда/мин', 'Выполнено', 'Без доставки', 'Послушание'],
+        log.slice(-30).reverse().map(r => [num(r.update), num(r.battles), num(r.arena_width), pct(r.blue_win), pct(r.red_win), pct(r.draw), num(r.personal_reward, 1), pct(r.done), pct(r.done_lost), signed(r.obedience)]));
+}
+
+async function refresh() {
+    try {
+        window.latest = await (await fetch('/data')).json();
+        render(window.latest);
+    } catch {
+        $('state').className = 'state wait';
+        $('state').lastChild.textContent = 'Нет связи: запустите dashboard.py';
+    }
+    setTimeout(refresh, 3000);
+}
+$('watch').addEventListener('click', async () => {
+    // Вкладку открываем сразу по клику, иначе браузер её заблокирует
+    const tab = window.open('', 'neurobattle-game');
+    $('watch').disabled = true;
+    $('watchNote').textContent = 'Запускаю просмотр…';
+    try {
+        const { error, url } = await (await fetch('/watch', { method: 'POST' })).json();
+        $('watchNote').textContent = error || '';
+        if (error) tab?.close();
+        else if (tab) tab.location = url;
+        else $('watchNote').textContent = `Откройте ${url}`;
+    } catch {
+        tab?.close();
+        $('watchNote').textContent = 'Не получилось: перезапустите dashboard.py';
+    }
+    $('watch').disabled = false;
+});
+addEventListener('resize', () => window.latest && render(window.latest));
+refresh();
+</script>
+</body>
+</html>
